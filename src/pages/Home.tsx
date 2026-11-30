@@ -46,7 +46,8 @@ export function Home() {
         <p className="workspace-context"><Icon name="building" /> {org!.name}</p>
         <h1>Workspace overview</h1>
         <p>Build models, run inspections, and review results from one place.</p>
-        <div className="row"><a className="btn dark" href="/projects">Open projects <Icon name="arrow" /></a>
+        <div className="row"><a className="btn dark" href="/teach"><Icon name="bolt" /> Teach from one photo</a>
+          <a className="btn ghost" href="/projects">Open projects</a>
           <a className="btn ghost" href="/guide">Getting started</a></div>
       </div>
       {data && <dl className="overview-totals">

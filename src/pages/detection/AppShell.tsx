@@ -14,12 +14,14 @@ const SECTION_HREF: Record<string, { href: string; pages: ShellPage[] }> = {
   operator: { href: '/operator', pages: ['operator'] },
   results: { href: '/results', pages: ['results'] },
   inspect: { href: '/inspect', pages: ['inspect'] },
+  teach: { href: '/teach', pages: ['teach'] },
 };
 
 /** Used until the API answers, and if it cannot be reached. */
 const FALLBACK: ProductModule[] = [{
   key: 'object-detection', name: 'Object detection', summary: '', icon: 'target', status: 'available', highlights: [],
   sections: [
+    { key: 'teach', name: 'Teach from one photo', icon: 'bolt' },
     { key: 'guide', name: 'Getting started', icon: 'help' },
     { key: 'projects', name: 'Projects', icon: 'grid' },
     { key: 'programs', name: 'Inspection programs', icon: 'layers' },
