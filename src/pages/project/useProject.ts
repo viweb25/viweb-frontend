@@ -45,6 +45,21 @@ export function trainingBlocker(photos: Photo[], labels: string[], labelCounts: 
   return '';
 }
 
+/** One-photo training generates its own variations: one labelled photo is enough. */
+export const ONE_SHOT_MAX_PHOTOS = 20;
+
+/** Why one-photo training cannot start yet, or '' when it can. */
+export function oneShotBlocker(photos: Photo[], labels: string[], labelCounts: Record<string, number>) {
+  if (!photos.length) return 'Add a photo of the part.';
+  if (photos.length > ONE_SHOT_MAX_PHOTOS) return `One-photo training uses up to ${ONE_SHOT_MAX_PHOTOS} photos. Use standard training.`;
+  const left = photos.filter(photo => !photo.reviewed).length;
+  if (left > 0) return `Label the remaining ${left} ${left === 1 ? 'photo' : 'photos'}.`;
+  if (!photos.some(photo => photo.boxes.length)) return 'Draw a box around every part you want to find.';
+  const missing = labels.filter(label => !labelCounts[label]);
+  if (missing.length) return `Draw at least one box for: ${missing.join(', ')}.`;
+  return '';
+}
+
 /**
  * All editable state of one project (training dataset) plus autosave.
  * Every save sends the whole project with its revision; saves run one at a time.
@@ -217,6 +232,9 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
 
   const reviewed = photos.filter(photo => photo.reviewed).length;
   const blockedReason = trainingBlocker(photos, labels, labelCounts);
+  const oneShotBlockedReason = oneShotBlocker(photos, labels, labelCounts);
+  /** '' when at least one training mode can start. */
+  const anyBlockedReason = blockedReason && oneShotBlockedReason;
   const kindOf = useCallback((label: string): ClassKind => classInfo[label]?.kind ?? 'object', [classInfo]);
   const passFail = labels.some(label => kindOf(label) !== 'object');
 
@@ -298,7 +316,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
     name, setName, note, setNote,
     classes, labels, labelCounts, addClass, applyClasses, classInfo, kindOf, passFail,
     photos, setPhotos, updatePhoto, addFiles, reviewed, revision,
-    dirty, saving, saveMessage, saveError, save, blockedReason, canEdit,
+    dirty, saving, saveMessage, saveError, save, blockedReason, oneShotBlockedReason, anyBlockedReason, canEdit,
   };
 }
 

@@ -268,8 +268,8 @@ export function LabelStep({ project, orgId, datasetId, models }: {
         <h1 style={{ marginTop: '.3rem' }}>Mark the photos</h1>
         <p>One photo at a time. Box every thing you see.</p>
       </div>
-      <a className={`btn${project.blockedReason ? ' ghost' : ''}`} href={projectHref(orgId, datasetId, 'train')}>
-        {project.blockedReason ? 'Go to training' : 'Next: Train model'} <Icon name="arrow" />
+      <a className={`btn${project.anyBlockedReason ? ' ghost' : ''}`} href={projectHref(orgId, datasetId, 'train')}>
+        {project.anyBlockedReason ? 'Go to training' : 'Next: Train model'} <Icon name="arrow" />
       </a>
     </header>
 
@@ -440,7 +440,7 @@ export function LabelStep({ project, orgId, datasetId, models }: {
       </aside>
     </div>
 
-    {project.blockedReason ? <div className="notice"><Icon name="info" />Before you can train: {project.blockedReason}</div>
+    {project.anyBlockedReason ? <div className="notice"><Icon name="info" />Before you can train: {project.anyBlockedReason}</div>
       : <div className="success"><Icon name="check" /><div className="spacer">Your photos are ready for training.</div>
         <a className="btn small" href={projectHref(orgId, datasetId, 'train')}>Train model <Icon name="arrow" /></a></div>}
 

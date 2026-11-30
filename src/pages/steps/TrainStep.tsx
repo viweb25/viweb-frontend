@@ -10,6 +10,7 @@ import {
 import { MIN_PHOTOS_PER_CLASS, MIN_PHOTOS_TO_TRAIN, type Project } from '../project/useProject';
 import { PhaseSteps, PhotoReadiness, SpeedPicker } from './train/TrainParts';
 import { AdvancedSettings, RunSettings, isCustomized, optionsFor, optionsProblem, type Preset } from './train/AdvancedSettings';
+import { ModePicker, ONE_SHOT_DEFAULTS, OneShotPanel, oneShotProblem, type TrainingMode } from './train/OneShotSettings';
 
 const POLL_ACTIVE_MS = 3000;
 const MODEL_SIZE = { n: 'Nano', s: 'Small', m: 'Medium', l: 'Large', x: 'Extra large' } as const;
@@ -78,14 +79,18 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
   previousOptions?: TrainingOptions | null;
   onStarted: (job: TrainingJob) => void;
 }) {
-  const [preset, setPreset] = useState<Preset>('balanced');
-  const [options, setOptions] = useState<TrainingOptions>(() => optionsFor('balanced'));
+  // Few photos: default to one-photo training, which needs no minimum photo count.
+  const [mode, setMode] = useState<TrainingMode>(() =>
+    previousOptions?.one_shot || project.photos.length < MIN_PHOTOS_TO_TRAIN ? 'one_shot' : 'standard');
+  const [oneShot, setOneShot] = useState(() => previousOptions?.one_shot ?? ONE_SHOT_DEFAULTS);
+  const [preset, setPreset] = useState<Preset>(() => mode === 'one_shot' ? 'fast' : 'balanced');
+  const [options, setOptions] = useState<TrainingOptions>(() => optionsFor(preset));
   const [advanced, setAdvanced] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   const toast = useToast();
   const customized = isCustomized(options, preset);
-  const blocked = project.blockedReason;
+  const blocked = mode === 'one_shot' ? project.oneShotBlockedReason : project.blockedReason;
 
   function set<K extends keyof TrainingOptions>(key: K, value: TrainingOptions[K]) {
     setOptions(current => ({ ...current, [key]: value }));
@@ -98,13 +103,17 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
 
   async function start() {
     if (starting || blocked || !project.canEdit) return;
-    const problem = optionsProblem(options);
+    const problem = optionsProblem(options) || (mode === 'one_shot' ? oneShotProblem(oneShot) : '');
     setError(problem);
     if (problem) return;
     setStarting(true);
     try {
       const revision = project.dirty || !project.revision ? await project.save() : project.revision;
-      const job = await startTrainingJob(orgId, datasetId, revision, { ...options, preset: customized ? 'custom' : preset });
+      const job = await startTrainingJob(orgId, datasetId, revision, {
+        ...options,
+        preset: customized ? 'custom' : preset,
+        one_shot: mode === 'one_shot' ? oneShot : null,
+      });
       toast('Training started');
       onStarted(job);
     } catch (cause) {
@@ -124,11 +133,18 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
         const nextPreset = savedPreset === 'fast' || savedPreset === 'accurate' ? savedPreset : 'balanced';
         setPreset(nextPreset);
         setOptions({ ...optionsFor(nextPreset), ...previousOptions, version_name: '', notes: '' });
+        setMode(previousOptions.one_shot ? 'one_shot' : 'standard');
+        if (previousOptions.one_shot) setOneShot(previousOptions.one_shot);
       }}><Icon name="copy" /> Use last run’s settings</button>}
     </header>
 
     <div className="workspace-columns train-columns">
       <fieldset className="stack training-controls" disabled={starting || !project.canEdit}>
+        <section className="card workspace-panel"><ModePicker mode={mode} onChoose={next => {
+          setMode(next);
+          if (!customized) choose(next === 'one_shot' ? 'fast' : 'balanced');
+        }} /></section>
+        {mode === 'one_shot' && <OneShotPanel value={oneShot} onChange={setOneShot} />}
         <section className="card workspace-panel"><SpeedPicker preset={preset} onChoose={choose} /></section>
         <RunSettings options={options} set={set} />
         <button type="button" className="btn ghost" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>
@@ -144,7 +160,9 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
           <dl className="workspace-list">
             <div><dt>Reviewed photos</dt><dd>{project.reviewed} of {project.photos.length}</dd></div>
             <div><dt>Labels</dt><dd>{project.labels.length}</dd></div>
-            {validSplit && <div><dt>Train / validate / test</dt>
+            {mode === 'one_shot' ? <div><dt>Generated samples</dt>
+              <dd>{oneShot.samples} to learn · {oneShot.validation_samples} to check</dd></div>
+              : validSplit && <div><dt>Train / validate / test</dt>
               <dd>{100 - options.validation_percent - options.test_percent}% / {options.validation_percent}% / {options.test_percent}%</dd></div>}
           </dl>
           {blocked && <div className="notice"><Icon name="info" /> {blocked}</div>}
@@ -154,9 +172,9 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
           </button> : <div className="notice"><Icon name="lock" /> You have view-only access.</div>}
           <p className="small muted">You can close this page while training runs.</p>
         </section>
-        <ReadyChecklist project={project} orgId={orgId} datasetId={datasetId} />
-        <PhotoReadiness project={project} fixHref={projectHref(orgId, datasetId,
-          project.photos.length < MIN_PHOTOS_TO_TRAIN ? 'upload' : !project.labels.length ? 'detect' : 'label')} />
+        <ReadyChecklist project={project} orgId={orgId} datasetId={datasetId} oneShot={mode === 'one_shot'} />
+        {mode === 'standard' && <PhotoReadiness project={project} fixHref={projectHref(orgId, datasetId,
+          project.photos.length < MIN_PHOTOS_TO_TRAIN ? 'upload' : !project.labels.length ? 'detect' : 'label')} />}
       </aside>
     </div>
   </>;
@@ -303,18 +321,19 @@ function formatEta(seconds: number) {
 }
 
 /** Four ticks before training. Each one links to the step that fixes it. */
-function ReadyChecklist({ project, orgId, datasetId }: { project: Project; orgId: string; datasetId: string }) {
-  const thin = project.labels.filter(label => (project.labelCounts[label] ?? 0) < MIN_PHOTOS_PER_CLASS);
+function ReadyChecklist({ project, orgId, datasetId, oneShot }: { project: Project; orgId: string; datasetId: string; oneShot: boolean }) {
+  const minPhotos = oneShot ? 1 : MIN_PHOTOS_TO_TRAIN;
+  const thin = project.labels.filter(label => (project.labelCounts[label] ?? 0) < (oneShot ? 1 : MIN_PHOTOS_PER_CLASS));
   const items: { icon: IconName; title: string; ok: boolean; hint: string; step: 'upload' | 'detect' | 'label' }[] = [
     { icon: 'tag', title: 'What to find', step: 'detect', ok: project.labels.length > 0,
       hint: project.labels.length ? project.labels.slice(0, 3).join(', ') + (project.labels.length > 3 ? '…' : '') : 'Not set' },
     { icon: 'flag', title: 'Pass / fail', step: 'detect', ok: project.passFail,
       hint: project.passFail ? 'Rule set' : 'Optional' },
-    { icon: 'camera', title: 'Photos', step: 'upload', ok: project.photos.length >= MIN_PHOTOS_TO_TRAIN,
-      hint: project.photos.length >= MIN_PHOTOS_TO_TRAIN ? `${project.photos.length} added` : `Add ${MIN_PHOTOS_TO_TRAIN - project.photos.length} more` },
+    { icon: 'camera', title: 'Photos', step: 'upload', ok: project.photos.length >= minPhotos,
+      hint: project.photos.length >= minPhotos ? `${project.photos.length} added` : `Add ${minPhotos - project.photos.length} more` },
     { icon: 'box', title: 'Marked', step: thin.length ? 'upload' : 'label',
       ok: project.photos.length > 0 && project.reviewed === project.photos.length && !thin.length,
-      hint: thin.length ? `More photos of ${thin[0]}` : `${project.reviewed}/${project.photos.length} photos` },
+      hint: thin.length ? (oneShot ? `Mark ${thin[0]}` : `More photos of ${thin[0]}`) : `${project.reviewed}/${project.photos.length} photos` },
   ];
   return <ol className="ready-list" aria-label="Ready to train?">
     {items.map(item => <li key={item.title} className={item.ok ? 'ok' : item.title === 'Pass / fail' ? 'opt' : 'todo'}>

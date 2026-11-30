@@ -64,7 +64,7 @@ export function optionsProblem(options: TrainingOptions) {
 
 /* ---------- Form pieces ---------- */
 
-type NumKey = { [K in keyof TrainingOptions]: TrainingOptions[K] extends number ? K : never }[keyof TrainingOptions];
+type NumKey = { [K in keyof TrainingOptions]-?: TrainingOptions[K] extends number ? K : never }[keyof TrainingOptions];
 type NumField = { key: NumKey; label: string; min: number; max: number; step: number; hint?: string };
 type SetOption = <K extends keyof TrainingOptions>(key: K, value: TrainingOptions[K]) => void;
 

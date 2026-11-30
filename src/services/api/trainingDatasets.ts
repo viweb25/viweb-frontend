@@ -104,7 +104,20 @@ export function loadTrainingJob(orgId: string, datasetId: string, signal?: Abort
   return get<TrainingJob | null>(`${endpoint(orgId)}/${datasetId}/jobs/latest`, signal);
 }
 
+/** Generate many training samples from one (or a few) labelled photos. */
+export type OneShotOptions = {
+  samples: number;
+  validation_samples: number;
+  max_side: number;
+  max_rotation: number;
+  flip_horizontal: boolean;
+  flip_vertical: boolean;
+  /** Also place the parts on other backgrounds, for new stations or setups. */
+  backgrounds: boolean;
+};
+
 export type TrainingOptions = {
+  one_shot?: OneShotOptions | null;
   version_name: string;
   notes: string;
   imgsz: number;
