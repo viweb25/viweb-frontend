@@ -55,7 +55,7 @@ export function ProjectStudio({ orgId, datasetId, step }: { orgId: string; datas
   const done: Record<Step, boolean> = {
     upload: project.photos.length >= MIN_PHOTOS_TO_TRAIN,
     detect: project.labels.length > 0,
-    label: project.photos.length > 0 && !project.blockedReason,
+    label: project.photos.length > 0 && !project.anyBlockedReason,
     train: !!models?.length,
     test: false,
     use: false,
