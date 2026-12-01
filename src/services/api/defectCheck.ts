@@ -53,11 +53,20 @@ export type PartSuggestion = {
   group: number;
   /** Detail inside a bigger part (fan blade, switch lever). */
   inner: boolean;
+  /** One of the searched names, when the part was found by name. */
+  label?: string | null;
 };
 
-export function suggestParts(orgId: string, datasetId: string, photoId: string) {
-  return request<{ parts: PartSuggestion[]; groups: number }>(
-    `/api/v1/organisations/${orgId}/training-datasets/${datasetId}/photos/${photoId}/part-suggestions`,
+/**
+ * Box every part on a project photo. With `names` the parts matching a name are also
+ * found by name and come back labelled (about 30 s on a server without a GPU).
+ */
+export function suggestParts(orgId: string, datasetId: string, photoId: string, names: string[] = []) {
+  const query = new URLSearchParams();
+  for (const name of names) query.append('names', name);
+  const search = names.length ? `?${query}` : '';
+  return request<{ parts: PartSuggestion[]; groups: number; named?: boolean }>(
+    `/api/v1/organisations/${orgId}/training-datasets/${datasetId}/photos/${photoId}/part-suggestions${search}`,
     { method: 'POST' },
   );
 }
