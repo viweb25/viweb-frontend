@@ -24,7 +24,7 @@ import { ErrorBox, Loading, classColor, errorText, useObjectUrl } from '../../ui
 import { navigate } from '../../ui/navigation';
 import { optionsFor } from '../steps/train/AdvancedSettings';
 import { ONE_SHOT_DEFAULTS } from '../steps/train/OneShotSettings';
-import { MarkCanvas, type Mark, type MarkKind, type Overlay } from './MarkCanvas';
+import { MarkCanvas, groupHue, type Mark, type MarkKind, type Overlay } from './MarkCanvas';
 import './teach.css';
 import { uuid } from './uuid';
 
@@ -163,6 +163,10 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
   const [teaching, setTeaching] = useState(false);
   const [teachError, setTeachError] = useState('');
   const [view, setView] = useState<'mark' | 'test'>('mark');
+  const [hot, setHot] = useState<number | null>(null);
+  const [photoSize, setPhotoSize] = useState<{ width: number; height: number } | null>(null);
+  /** Quick naming: clicking an unnamed box gives it the chosen name at once. */
+  const [brush, setBrush] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -219,7 +223,7 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
   const areas = marks.filter(mark => mark.kind === 'area');
   const parts = marks.filter(mark => mark.kind === 'object');
   const named = parts.filter(part => part.label);
-  const unnamed = parts.filter(part => !part.label);
+  const unnamed = parts.filter(part => !part.label && (details || !part.inner));
   const visible = marks.filter(mark => details || !mark.inner || mark.label || mark.id === selected);
   const current = marks.find(mark => mark.id === selected) ?? null;
   const photoUrl = trainingPhotoUrl(orgId, datasetId, photo.id);
@@ -266,6 +270,35 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
       || (alike && current.group !== undefined && mark.group === current.group && mark.suggested && !mark.label)
       ? { ...mark, kind: 'object', label } : mark));
     setSelected(null);
+  }
+
+  /** An unnamed box of this look-alike group that is on screen (hidden small details are left alone). */
+  const inGroup = (mark: Mark, group: number) =>
+    mark.kind === 'object' && !mark.label && mark.group === group && (details || !mark.inner);
+
+  /** Name every unnamed suggestion in a look-alike group at once. */
+  function nameGroup(group: number, name: string) {
+    const label = addName(name);
+    if (!label) return;
+    setActiveName(label);
+    setMarks(list => list.map(mark => inGroup(mark, group) ? { ...mark, label } : mark));
+    setHot(null);
+  }
+
+  function dropGroup(group: number) {
+    setMarks(list => list.filter(mark => !inGroup(mark, group)));
+    setHot(null);
+  }
+
+  /** A click on a box: with quick naming on, an unnamed box (or one with another name) takes the chosen name. */
+  function clickBox(id: string | null) {
+    const mark = id ? marks.find(item => item.id === id) : null;
+    if (mark && brush && activeName && mark.kind === 'object' && mark.label !== activeName) {
+      setMarks(list => list.map(item => item.id === mark.id ? { ...item, label: activeName } : item));
+      setSelected(null);
+      return;
+    }
+    setSelected(id);
   }
 
   function changeMarks(next: Mark[]) {
@@ -340,8 +373,10 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
         {findNote && <p className="small" role="status">{findNote}</p>}
         <MarkCanvas src={photoUrl} alt="Photo to teach from" marks={visible} tool={tool} onChange={next => changeMarks([
           ...next, ...marks.filter(mark => !visible.includes(mark)),
-        ])} onSelect={setSelected} selected={selected} colorOf={colorOf} />
-        <p className="small muted">Click a box to name or remove it. Drag to draw a new box.</p>
+        ])} onSelect={clickBox} selected={selected} colorOf={colorOf} hot={hot} onSize={setPhotoSize} />
+        <p className="small muted">{brush && activeName
+          ? <>Click a box to name it <b>{activeName}</b>. Drag on the photo to draw a box that was missed.</>
+          : 'Click a box to name or remove it. Drag on the photo to draw a box that was missed.'}</p>
       </section>
 
       <aside className="stack">
@@ -351,6 +386,9 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
           onCheckArea={() => { setMarks(list => list.map(mark => mark.id === current.id ? { ...mark, kind: 'area', label: undefined } : mark)); setSelected(null); }}
           onRemove={() => { setMarks(list => list.filter(mark => mark.id !== current.id)); setSelected(null); }}
           onClose={() => setSelected(null)} />}
+
+        {unnamedGroups(visible).length > 0 && !current && <GroupList groups={unnamedGroups(visible)} names={names} colorOf={colorOf}
+          photoUrl={photoUrl} size={photoSize} onHot={setHot} onName={nameGroup} onDrop={dropGroup} />}
 
         <section className="card teach-tools">
           <h2>What should Viweb learn?</h2>
@@ -369,6 +407,9 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
           </div>
           {tool === 'object' && <PartNames names={names} counts={counts} active={activeName} colorOf={colorOf}
             onActive={setActiveName} onAdd={value => setActiveName(addName(value))} />}
+          {tool === 'object' && names.length > 0 && <label className="check">
+            <input type="checkbox" checked={brush} onChange={event => setBrush(event.target.checked)} />
+            <span>Quick naming: clicking a box names it <b>{activeName || names[0]}</b></span></label>}
           {unnamed.length > 0 && <p className="small muted"><Icon name="info" size={14} /> {unnamed.length} boxes have no name yet. They are left out of training.</p>}
         </section>
 
@@ -407,6 +448,75 @@ function overlap(a: { x1: number; y1: number; x2: number; y2: number }, b: { x1:
 }
 
 /* ---------- naming ---------- */
+
+type Group = { group: number; boxes: Mark[] };
+
+/** Unnamed suggestions by look-alike group, biggest groups first; hand-drawn unnamed boxes are not grouped. */
+function unnamedGroups(marks: Mark[]): Group[] {
+  const byGroup = new Map<number, Mark[]>();
+  for (const mark of marks) {
+    if (mark.kind !== 'object' || mark.label || mark.group === undefined) continue;
+    byGroup.set(mark.group, [...(byGroup.get(mark.group) ?? []), mark]);
+  }
+  return [...byGroup].map(([group, boxes]) => ({ group, boxes }))
+    .sort((a, b) => b.boxes.length - a.boxes.length || a.boxes[0].y1 - b.boxes[0].y1 || a.boxes[0].x1 - b.boxes[0].x1);
+}
+
+/** A crop of the photo showing one box. */
+function Crop({ src, box, size }: { src: string; box: Mark; size: { width: number; height: number } | null }) {
+  if (!size) return <span className="group-crop" />;
+  const pad = 0.15;
+  const w = (box.x2 - box.x1) * size.width, h = (box.y2 - box.y1) * size.height;
+  const x = box.x1 * size.width - w * pad, y = box.y1 * size.height - h * pad;
+  return <svg className="group-crop" viewBox={`${x} ${y} ${w * (1 + 2 * pad)} ${h * (1 + 2 * pad)}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <image href={src} width={size.width} height={size.height} />
+  </svg>;
+}
+
+/** Every look-alike group found on the photo: name it once and all its boxes are named. */
+function GroupList({ groups, names, colorOf, photoUrl, size, onHot, onName, onDrop }: {
+  groups: Group[]; names: string[]; colorOf: (name: string) => string; photoUrl: string;
+  size: { width: number; height: number } | null;
+  onHot: (group: number | null) => void; onName: (group: number, name: string) => void; onDrop: (group: number) => void;
+}) {
+  const total = groups.reduce((sum, item) => sum + item.boxes.length, 0);
+  return <section className="card group-list" aria-label="Name the parts">
+    <div className="row"><h2 className="spacer">Name the parts</h2><span className="chip plain">{total} boxes</span></div>
+    <p className="small muted">Parts that look the same are in one row. Type a name once and every box in that row gets it.</p>
+    <datalist id="teach-part-names">{names.map(name => <option key={name} value={name} />)}</datalist>
+    <ul>
+      {groups.map(({ group, boxes }) => <GroupRow key={group} group={group} boxes={boxes} names={names} colorOf={colorOf}
+        photoUrl={photoUrl} size={size} onHot={onHot} onName={onName} onDrop={onDrop} />)}
+    </ul>
+  </section>;
+}
+
+function GroupRow({ group, boxes, names, colorOf, photoUrl, size, onHot, onName, onDrop }: {
+  group: number; boxes: Mark[]; names: string[]; colorOf: (name: string) => string; photoUrl: string;
+  size: { width: number; height: number } | null;
+  onHot: (group: number | null) => void; onName: (group: number, name: string) => void; onDrop: (group: number) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const what = boxes.length === 1 ? '1 box' : `${boxes.length} boxes`;
+  return <li className="group-row" style={{ ['--group' as string]: groupHue(group) }}
+    onMouseEnter={() => onHot(group)} onMouseLeave={() => onHot(null)} onFocus={() => onHot(group)} onBlur={() => onHot(null)}>
+    <Crop src={photoUrl} box={boxes[0]} size={size} />
+    <div className="group-body">
+      <form className="row" onSubmit={event => { event.preventDefault(); if (cleanName(draft)) onName(group, draft); }}>
+        <input className="spacer" list="teach-part-names" maxLength={80} placeholder="Name: wire, switch, bolt…" value={draft}
+          onChange={event => setDraft(event.target.value)} aria-label={`Name for ${what}`} />
+        <button type="submit" className="btn dark small" disabled={!cleanName(draft)}>Name {boxes.length > 1 ? 'all' : ''}</button>
+      </form>
+      <div className="row group-meta">
+        <span className="swatch" style={{ background: 'var(--group)' }} /><small className="spacer">{what}</small>
+        {names.slice(0, 4).map(name => <button key={name} type="button" className="name-chip mini" onClick={() => onName(group, name)}>
+          <span className="swatch" style={{ background: colorOf(name) }} />{name}</button>)}
+        <button type="button" className="btn ghost small" aria-label={`Not a part: remove ${what}`} title="Not a part: remove these boxes"
+          onClick={() => onDrop(group)}><Icon name="trash" /></button>
+      </div>
+    </div>
+  </li>;
+}
 
 function PartNames({ names, counts, active, colorOf, onActive, onAdd }: {
   names: string[]; counts: { name: string; count: number }[]; active: string; colorOf: (name: string) => string;

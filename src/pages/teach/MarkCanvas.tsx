@@ -23,7 +23,7 @@ export type Overlay = { kind: 'defect' | 'found' | 'missing'; label: string; col
 const MIN_SIZE = 0.01;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
-export function MarkCanvas({ src, marks, tool, onChange, onSelect, selected, colorOf, overlays = [], heatmap, alt }: {
+export function MarkCanvas({ src, marks, tool, onChange, onSelect, selected, colorOf, overlays = [], heatmap, alt, hot, onSize }: {
   src: string;
   marks: Mark[];
   /** Which mark a drag creates; null means the photo is read-only. */
@@ -36,6 +36,10 @@ export function MarkCanvas({ src, marks, tool, onChange, onSelect, selected, col
   overlays?: Overlay[];
   heatmap?: string | null;
   alt: string;
+  /** Look-alike group to highlight (hovered in the group list). */
+  hot?: number | null;
+  /** Natural photo size, once loaded. */
+  onSize?: (size: { width: number; height: number }) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Mark | null>(null);
@@ -80,16 +84,20 @@ export function MarkCanvas({ src, marks, tool, onChange, onSelect, selected, col
   return <div className={`mark-canvas${tool ? ' drawing' : ''}`}>
     <div ref={surface} className="mc-surface" onPointerDown={down} onPointerMove={move} onPointerUp={up}
       onPointerCancel={() => { start.current = null; setDraft(null); }}>
-      <img src={src} alt={alt} draggable={false} />
+      <img src={src} alt={alt} draggable={false}
+        onLoad={event => onSize?.({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
       {heatmap && <img className="mc-heat" src={heatmap} alt="" aria-hidden="true" />}
       {shown.map(mark => {
         const named = mark.kind === 'object' && mark.label;
         const color = named && colorOf ? colorOf(mark.label!) : undefined;
-        const tag = mark.kind === 'area' ? 'Check area' : mark.label || '?';
+        // Unnamed boxes carry no tag (no numbers); look-alikes share a colour instead.
+        const tag = mark.kind === 'area' ? 'Check area' : mark.label;
+        const unnamed = mark.kind === 'object' && !mark.label;
+        const groupColor = unnamed && mark.group !== undefined ? groupHue(mark.group) : undefined;
         return <div key={mark.id}
-          className={`mc-box ${mark.kind}${mark.kind === 'object' && !mark.label ? ' unnamed' : ''}${mark.id === selected ? ' selected' : ''}`}
-          style={{ ...place(mark), ...(color ? { borderColor: color, ['--tag' as string]: color } : {}) }}>
-          <span className="mc-tag">{tag}</span>
+          className={`mc-box ${mark.kind}${unnamed ? ' unnamed' : ''}${mark.id === selected ? ' selected' : ''}${hot !== undefined && hot !== null && unnamed && mark.group === hot ? ' hot' : ''}`}
+          style={{ ...place(mark), ...(color ? { borderColor: color, ['--tag' as string]: color } : {}), ...(groupColor ? { ['--group' as string]: groupColor } : {}) }}>
+          {tag && <span className="mc-tag">{tag}</span>}
           {onChange && mark !== draft && mark.id === selected && <button type="button" className="mc-remove"
             aria-label="Remove this box" onClick={() => { onChange(marks.filter(item => item.id !== mark.id)); onSelect?.(null); }}>
             <Icon name="close" size={12} />
@@ -110,4 +118,9 @@ function corners(a: { x: number; y: number }, b: { x: number; y: number }) {
 
 function place(box: { x1: number; y1: number; x2: number; y2: number }) {
   return { left: `${box.x1 * 100}%`, top: `${box.y1 * 100}%`, width: `${(box.x2 - box.x1) * 100}%`, height: `${(box.y2 - box.y1) * 100}%` };
+}
+
+/** A steady, distinct colour per look-alike group (golden-angle hues). */
+export function groupHue(group: number) {
+  return `hsl(${Math.round((group * 137.508) % 360)} 85% 55%)`;
 }

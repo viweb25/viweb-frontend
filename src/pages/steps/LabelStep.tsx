@@ -54,7 +54,12 @@ export function LabelStep({ project, orgId, datasetId, models }: {
   models: TrainingJob[];
 }) {
   const { photos, labels, canEdit } = project;
-  const [activeId, setActiveId] = useState(() => (photos.find(photo => !photo.reviewed) ?? photos[0])?.id ?? '');
+  const [activeId, setActiveId] = useState(() => {
+    // "?photo=<id>" (from the dataset page) opens that photo first.
+    const wanted = new URLSearchParams(window.location.search).get('photo');
+    if (wanted && photos.some(photo => photo.id === wanted)) return wanted;
+    return (photos.find(photo => !photo.reviewed) ?? photos[0])?.id ?? '';
+  });
   const [activeClass, setActiveClass] = useState(labels[0] ?? '');
   const [stage, setStage] = useState<Stage>('ask');
   const [lastAdded, setLastAdded] = useState('');

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { useWorkspace } from '../context/WorkspaceContext';
 import { listCompletedJobs, listTrainingDatasets, type ProjectSummary, type TrainingJob } from '../services/api/trainingDatasets';
+import { EmptyState } from '../ui/EmptyState';
+import { PageHeader } from '../ui/PageHeader';
 import { Icon } from '../ui/Icon';
 import { ErrorBox, Loading, errorText, projectHref } from '../ui/common';
 import { useLocation } from '../ui/navigation';
@@ -17,18 +19,14 @@ function InspectionWorkspace({ initialProject }: { initialProject: string }) {
   const [mode, setMode] = useState<'demo' | 'trained'>(() => initialProject ? 'trained' : 'demo');
 
   return <main className="page wide">
-    <header className="page-head">
-      <div>
-        <h1>Inspect</h1>
-        <p>{mode === 'demo'
-          ? 'Find people and common objects in a sample photo, your own photo, or a camera capture.'
-          : 'Check a photo or camera capture with a model trained in your workspace.'}</p>
-      </div>
-      <div className="seg" role="group" aria-label="Model source">
+    <PageHeader title="Quick check" breadcrumbs={[{ label: 'AI development' }, { label: 'Quick check' }]}
+      description={mode === 'demo'
+        ? 'Find people and common objects in a sample photo, your own photo, or a camera capture.'
+        : 'Check a photo or camera capture with a model trained in your workspace.'}
+      actions={<div className="seg" role="group" aria-label="Model source">
         <button type="button" aria-pressed={mode === 'demo'} onClick={() => setMode('demo')}>Detection demo</button>
         <button type="button" aria-pressed={mode === 'trained'} onClick={() => setMode('trained')}>Your trained models</button>
-      </div>
-    </header>
+      </div>} />
     {mode === 'demo' ? <DemoTester /> : <TrainedModels initialProject={initialProject} />}
   </main>;
 }
@@ -86,12 +84,9 @@ function TrainedModels({ initialProject }: { initialProject: string }) {
 
     {error && <ErrorBox message={error} onRetry={() => setAttempt(value => value + 1)} />}
     {!projects && !error && <Loading />}
-    {projects && projects.length === 0 && <div className="empty">
-      <span className="bubble"><Icon name="inspect" /></span>
-      <h2>No trained models yet</h2>
-      <p className="muted" style={{ maxWidth: '44ch' }}>Create a project, label your photos and train a model. It will appear here, ready to check new parts.</p>
-      <a className="btn" href="/projects">Go to projects</a>
-    </div>}
+    {projects && projects.length === 0 && <EmptyState icon="inspect" title="No trained models yet"
+      description="Create a project, label your photos and train a model. It will appear here, ready to check new parts."
+      actions={<a className="btn" href="/projects">Go to projects</a>} />}
     {project && !models && <Loading label="Loading models…" />}
     {project && model && <>
       <div className="row">

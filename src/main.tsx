@@ -8,6 +8,7 @@ import { installNavigation } from './ui/navigation';
 import { ToastProvider } from './ui/common';
 import './theme.css';
 import './workspace.css';
+import './shell.css';
 
 installNavigation();
 

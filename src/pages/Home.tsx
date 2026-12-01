@@ -5,7 +5,9 @@ import { listPrograms, listRuns, type InspectionRun, type ProgramSummary } from 
 import { listTrainingDatasets, type ProjectSummary } from '../services/api/trainingDatasets';
 import { Icon, type IconName } from '../ui/Icon';
 import { LabelExample } from '../ui/LabelExample';
-import { ErrorBox, Loading, errorText, timeAgo } from '../ui/common';
+import { PageHeader } from '../ui/PageHeader';
+import { Skeleton, SkeletonCards } from '../ui/Skeleton';
+import { ErrorBox, errorText, timeAgo } from '../ui/common';
 import { useModules } from './detection/AppShell';
 import { DecisionBadge, REVIEW_LABEL } from './detection/inspectionUi';
 
@@ -41,21 +43,20 @@ export function Home() {
   }, [orgId, attempt]);
 
   return <main className="page workspace-page overview">
-    <header className="workspace-banner">
-      <div>
-        <p className="workspace-context"><Icon name="building" /> {org!.name}</p>
-        <h1>Workspace overview</h1>
-        <p>Build models, run inspections, and review results from one place.</p>
-        <div className="row"><a className="btn dark" href="/teach"><Icon name="bolt" /> Teach from one photo</a>
-          <a className="btn ghost" href="/projects">Open projects</a>
-          <a className="btn ghost" href="/guide">Getting started</a></div>
-      </div>
-      {data && <dl className="overview-totals">
-        <div><dt>Projects</dt><dd>{data.projects.length}</dd></div>
-        <div><dt>Models trained</dt><dd>{data.projects.reduce((total, project) => total + project.model_count, 0)}</dd></div>
-        <div><dt>Live programs</dt><dd>{data.programs.filter(program => program.published_revision !== null).length}</dd></div>
-      </dl>}
-    </header>
+    <PageHeader title="Workspace overview"
+      eyebrow={<><Icon name="building" /> {org!.name}</>}
+      description="Build models, run inspections, and review results from one place."
+      actions={<>
+        <a className="btn ghost" href="/guide">Getting started</a>
+        <a className="btn ghost" href="/projects">Open projects</a>
+        <a className="btn" href="/teach"><Icon name="bolt" /> Teach from one photo</a>
+      </>} />
+
+    {data ? <dl className="overview-totals">
+      <div><dt>Projects</dt><dd>{data.projects.length}</dd></div>
+      <div><dt>Models trained</dt><dd>{data.projects.reduce((total, project) => total + project.model_count, 0)}</dd></div>
+      <div><dt>Live programs</dt><dd>{data.programs.filter(program => program.published_revision !== null).length}</dd></div>
+    </dl> : !error && <SkeletonCards count={3} height={74} className="overview-totals" label="Loading totals…" />}
 
     <nav className="workspace-actions" aria-label="Workspace actions">
       {ACTIONS.map(action => <a className="card workspace-action" key={action.href} href={action.href}>
@@ -69,7 +70,7 @@ export function Home() {
       <section className="card workspace-panel">
         <div className="row"><h2 className="spacer">Latest inspections</h2><a href="/results" className="btn ghost small">View results <Icon name="arrow" /></a></div>
         {error ? <ErrorBox message={error} onRetry={() => setAttempt(value => value + 1)} />
-          : !data ? <Loading label="Loading inspections…" />
+          : !data ? <Skeleton lines={4} label="Loading inspections…" />
           : data.recent.length ? <ul className="workspace-list overview-runs">
             {data.recent.map(run => <li key={run.id}><a href={`/results/${run.id}`}>
               <span className="spacer"><strong>{run.program_name}</strong>

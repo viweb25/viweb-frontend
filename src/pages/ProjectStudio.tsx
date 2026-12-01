@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Topbar } from '../App';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { listCompletedJobs, type TrainingJob } from '../services/api/trainingDatasets';
+import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { Icon, type IconName } from '../ui/Icon';
 import { ErrorBox, Loading, STEPS, projectHref, type Step } from '../ui/common';
 import { MIN_PHOTOS_TO_TRAIN, useProject, type Project } from './project/useProject';
@@ -63,11 +64,7 @@ export function ProjectStudio({ orgId, datasetId, step }: { orgId: string; datas
 
   return <>
     <Topbar right={<SaveState project={project} />} compact>
-      <div className="crumb">
-        <a href="/projects"><Icon name="back" /><span className="lbl-hide">Projects</span></a>
-        <span aria-hidden="true">/</span>
-        <strong title={project.name}>{project.name || '…'}</strong>
-      </div>
+      <Breadcrumbs items={[{ label: 'Projects', href: '/projects' }, { label: project.name || '…' }]} />
       <ol className="stepper" aria-label="Project steps">
         {STEPS.map((item, index) => {
           const current = item === step;
