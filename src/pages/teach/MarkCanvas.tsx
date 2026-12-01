@@ -17,6 +17,8 @@ export type Mark = {
   group?: number;
   /** A detail inside a bigger part (fan blade, switch lever). */
   inner?: boolean;
+  /** Named by Viweb's name search and not checked by a person yet. */
+  ai?: boolean;
 };
 export type Overlay = { kind: 'defect' | 'found' | 'missing'; label: string; color?: string; x1: number; y1: number; x2: number; y2: number };
 
@@ -36,8 +38,8 @@ export function MarkCanvas({ src, marks, tool, onChange, onSelect, selected, col
   overlays?: Overlay[];
   heatmap?: string | null;
   alt: string;
-  /** Look-alike group to highlight (hovered in the group list). */
-  hot?: number | null;
+  /** Boxes to highlight (the row hovered in a list). */
+  hot?: ((mark: Mark) => boolean) | null;
   /** Natural photo size, once loaded. */
   onSize?: (size: { width: number; height: number }) => void;
 }) {
@@ -95,16 +97,16 @@ export function MarkCanvas({ src, marks, tool, onChange, onSelect, selected, col
         const unnamed = mark.kind === 'object' && !mark.label;
         const groupColor = unnamed && mark.group !== undefined ? groupHue(mark.group) : undefined;
         return <div key={mark.id}
-          className={`mc-box ${mark.kind}${unnamed ? ' unnamed' : ''}${mark.id === selected ? ' selected' : ''}${hot !== undefined && hot !== null && unnamed && mark.group === hot ? ' hot' : ''}`}
+          className={`mc-box ${mark.kind}${unnamed ? ' unnamed' : ''}${mark.ai && mark.label ? ' ai' : ''}${mark.id === selected ? ' selected' : ''}${hot?.(mark) ? ' hot' : ''}${tagPlace(mark)}`}
           style={{ ...place(mark), ...(color ? { borderColor: color, ['--tag' as string]: color } : {}), ...(groupColor ? { ['--group' as string]: groupColor } : {}) }}>
-          {tag && <span className="mc-tag">{tag}</span>}
+          {tag && <span className="mc-tag">{mark.ai && mark.label ? <span aria-label="named by AI, not checked">✨ </span> : null}{tag}</span>}
           {onChange && mark !== draft && mark.id === selected && <button type="button" className="mc-remove"
             aria-label="Remove this box" onClick={() => { onChange(marks.filter(item => item.id !== mark.id)); onSelect?.(null); }}>
             <Icon name="close" size={12} />
           </button>}
         </div>;
       })}
-      {overlays.map((item, index) => <div key={index} className={`mc-box ${item.kind}`}
+      {overlays.map((item, index) => <div key={index} className={`mc-box ${item.kind}${tagPlace(item)}`}
         style={{ ...place(item), ...(item.color ? { borderColor: item.color, ['--tag' as string]: item.color } : {}) }}>
         <span className="mc-tag">{item.label}</span>
       </div>)}
@@ -123,4 +125,9 @@ function place(box: { x1: number; y1: number; x2: number; y2: number }) {
 /** A steady, distinct colour per look-alike group (golden-angle hues). */
 export function groupHue(group: number) {
   return `hsl(${Math.round((group * 137.508) % 360)} 85% 55%)`;
+}
+
+/** Keep a box's name tag on the photo: right-aligned near the right edge, inside the box at the top edge. */
+function tagPlace(box: { x1: number; y1: number; x2: number }) {
+  return `${box.x2 > 0.85 && box.x1 > 0.5 ? ' tag-right' : ''}${box.y1 < 0.05 ? ' tag-inside' : ''}`;
 }

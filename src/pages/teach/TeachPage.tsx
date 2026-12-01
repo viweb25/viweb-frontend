@@ -47,6 +47,11 @@ async function toJpeg(file: File) {
 
 const cleanName = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 80);
 
+/** Common part names offered as one-click chips for the name search. */
+const COMMON_PARTS = ['circuit breaker', 'wire', 'bolt', 'screw', 'terminal block', 'relay', 'switch', 'fan', 'fuse', 'connector'];
+
+const splitNames = (value: string) => value.split(/[,\n]/).map(cleanName).filter(Boolean);
+
 /* ============================== page ============================== */
 
 export function TeachPage({ orgId, datasetId }: { orgId: string; datasetId?: string }) {
@@ -163,7 +168,10 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
   const [teaching, setTeaching] = useState(false);
   const [teachError, setTeachError] = useState('');
   const [view, setView] = useState<'mark' | 'test'>('mark');
-  const [hot, setHot] = useState<number | null>(null);
+  const [hot, setHot] = useState<((mark: Mark) => boolean) | null>(null);
+  const highlight = (test: ((mark: Mark) => boolean) | null) => setHot(() => test);
+  const search = useRef<AbortController | null>(null);
+  const [askUnchecked, setAskUnchecked] = useState(false);
   const [photoSize, setPhotoSize] = useState<{ width: number; height: number } | null>(null);
   /** Quick naming: clicking an unnamed box gives it the chosen name at once. */
   const [brush, setBrush] = useState(false);
@@ -240,8 +248,10 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
       if (!wanted.some(name => name.toLowerCase() === key)) wanted.push(names.find(known => known.toLowerCase() === key) ?? typed);
     }
     wanted.splice(20);
+    const controller = new AbortController();
+    search.current = controller;
     try {
-      const { parts: found, named: searched } = await suggestParts(orgId, datasetId, photo.id, wanted);
+      const { parts: found, named: searched } = await suggestParts(orgId, datasetId, photo.id, wanted, controller.signal);
       // Use the operator's spelling of each name, and remember new names.
       const spelling = new Map(wanted.map(name => [name.toLowerCase(), name]));
       for (const name of wanted) addName(name);
@@ -249,9 +259,11 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
       const kept = marks.filter(mark => !(mark.suggested && !mark.label));
       const fresh: Mark[] = found
         .filter(part => !kept.some(mark => mark.kind === 'object' && overlap(mark, part) > 0.6))
+        // Names go on visible parts only (hidden details could not be checked) and stay
+        // marked "AI, not checked" until a person confirms, renames or removes them.
         .map(({ label, ...part }) => ({
           id: uuid(), kind: 'object' as const, suggested: true, ...part,
-          ...(label ? { label: spelling.get(label.toLowerCase()) ?? label } : {}),
+          ...(label && !part.inner ? { label: spelling.get(label.toLowerCase()) ?? label, ai: true } : {}),
         }));
       setMarks([...kept, ...fresh]);
       const shown = fresh.filter(part => !part.inner);
@@ -261,14 +273,43 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
       const details = fresh.length > shown.length ? ` and ${fresh.length - shown.length} small details` : '';
       setFindNote(!fresh.length ? 'No new parts found. Draw boxes by hand instead.'
         : wanted.length && !searched ? `Found ${shown.length} parts${details}. Finding parts by name is not installed on this server, so name the rows yourself.`
-          : byName.size ? `Found ${shown.length} parts${details}. Viweb named ${namedText}. Check them: click a wrong box to rename or remove it.`
+          : byName.size ? `Found ${shown.length} parts${details}. Viweb named ${namedText}. Check the names in “Names given by AI”.`
             : `Found ${shown.length} parts${details}. Click a box to name it.`);
       setTool('object');
     } catch (cause) {
-      setFindNote(errorText(cause, 'Could not find parts automatically. Draw boxes by hand instead.'));
+      setFindNote(controller.signal.aborted ? 'Stopped. Nothing was changed.'
+        : errorText(cause, 'Could not find parts automatically. Draw boxes by hand instead.'));
     } finally {
+      if (search.current === controller) search.current = null;
       setFinding(false);
     }
+  }
+
+  /** Add or remove a name in the "What parts are on it?" field. */
+  function toggleLookFor(name: string) {
+    const list = splitNames(lookFor);
+    const has = list.some(item => item.toLowerCase() === name.toLowerCase());
+    setLookFor((has ? list.filter(item => item.toLowerCase() !== name.toLowerCase()) : [...list, name]).join(', '));
+  }
+
+  /** Boxes named by AI with this name, on screen and not checked yet. */
+  const aiNamed = (mark: Mark, label: string) => mark.ai === true && mark.label === label && (details || !mark.inner);
+
+  function confirmAi(label: string) {
+    setMarks(list => list.map(mark => aiNamed(mark, label) ? { ...mark, ai: false } : mark));
+    highlight(null);
+  }
+
+  function renameAi(label: string, name: string) {
+    const next = addName(name);
+    if (!next) return;
+    setMarks(list => list.map(mark => aiNamed(mark, label) ? { ...mark, label: next, ai: false } : mark));
+    highlight(null);
+  }
+
+  function removeAi(label: string) {
+    setMarks(list => list.filter(mark => !aiNamed(mark, label)));
+    highlight(null);
   }
 
   function addName(value: string) {
@@ -288,7 +329,7 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
     setActiveName(label);
     setMarks(list => list.map(mark => mark.id === current.id
       || (alike && current.group !== undefined && mark.group === current.group && mark.suggested && !mark.label)
-      ? { ...mark, kind: 'object', label } : mark));
+      ? { ...mark, kind: 'object', label, ai: false } : mark));
     setSelected(null);
   }
 
@@ -302,19 +343,19 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
     if (!label) return;
     setActiveName(label);
     setMarks(list => list.map(mark => inGroup(mark, group) ? { ...mark, label } : mark));
-    setHot(null);
+    highlight(null);
   }
 
   function dropGroup(group: number) {
     setMarks(list => list.filter(mark => !inGroup(mark, group)));
-    setHot(null);
+    highlight(null);
   }
 
   /** A click on a box: with quick naming on, an unnamed box (or one with another name) takes the chosen name. */
   function clickBox(id: string | null) {
     const mark = id ? marks.find(item => item.id === id) : null;
     if (mark && brush && activeName && mark.kind === 'object' && mark.label !== activeName) {
-      setMarks(list => list.map(item => item.id === mark.id ? { ...item, label: activeName } : item));
+      setMarks(list => list.map(item => item.id === mark.id ? { ...item, label: activeName, ai: false } : item));
       setSelected(null);
       return;
     }
@@ -327,12 +368,17 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
       ? { ...mark, label: activeName } : mark));
   }
 
-  async function teach() {
+  async function teach(anyway = false) {
     if (teaching) return;
     if (!areas.length && !named.length) {
       setTeachError('Name at least one part, or draw a defect check area.');
       return;
     }
+    if (unchecked.length && !anyway) {
+      setAskUnchecked(true);
+      return;
+    }
+    setAskUnchecked(false);
     setTeaching(true);
     setTeachError('');
     try {
@@ -368,6 +414,10 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
   }
 
   const counts = names.map(name => ({ name, count: named.filter(part => part.label === name).length }));
+  const unchecked = named.filter(part => part.ai);
+  const aiGroups = [...new Set(visible.filter(mark => mark.ai && mark.label).map(mark => mark.label!))]
+    .map(label => ({ label, boxes: visible.filter(mark => aiNamed(mark, label)) }));
+  const lookForList = splitNames(lookFor).map(name => name.toLowerCase());
   const taught = Boolean(defect || job);
   return <main className="page workspace-page teach-page">
     <header className="page-head">
@@ -380,6 +430,7 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
       </div>}
     </header>
     <Steps current={view === 'test' ? 4 : teaching ? 3 : 2} />
+    <datalist id="teach-part-names">{names.map(name => <option key={name} value={name} />)}</datalist>
 
     {view === 'mark' ? <div className="teach-columns">
       <section className="card teach-photo">
@@ -393,9 +444,18 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
             {finding ? <><span className="spinner" /> {lookFor.trim() ? 'Finding and naming parts… about 30 s' : 'Finding parts…'}</>
               : <><Icon name="wand" /> {lookFor.trim() ? 'Find and name parts' : 'Find parts automatically'}</>}
           </button>
+          {finding && <button type="button" className="btn ghost" onClick={() => search.current?.abort()}><Icon name="close" /> Cancel</button>}
           {parts.some(part => part.inner) && <label className="check">
             <input type="checkbox" checked={details} onChange={event => setDetails(event.target.checked)} /> Show small details</label>}
         </div>
+        {!finding && <div className="look-for-chips" aria-label="Add a common part name">
+          <small className="muted">Add:</small>
+          {[...new Set([...names, ...COMMON_PARTS])].slice(0, 12).map(name => {
+            const on = lookForList.includes(name.toLowerCase());
+            return <button key={name} type="button" className={`name-chip mini${on ? ' on' : ''}`} aria-pressed={on}
+              onClick={() => toggleLookFor(name)}>{on ? <Icon name="check" size={12} /> : <Icon name="plus" size={12} />}{name}</button>;
+          })}
+        </div>}
         {findNote && <p className="small" role="status">{findNote}</p>}
         <MarkCanvas src={photoUrl} alt="Photo to teach from" marks={visible} tool={tool} onChange={next => changeMarks([
           ...next, ...marks.filter(mark => !visible.includes(mark)),
@@ -409,12 +469,19 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
         {current && <NamePart key={current.id} mark={current} names={names} colorOf={colorOf}
           alike={current.group === undefined ? 0 : marks.filter(mark => mark.id !== current.id && mark.suggested && !mark.label && mark.group === current.group).length}
           onName={nameSelected}
+          onConfirm={current.ai ? () => { setMarks(list => list.map(mark => mark.id === current.id ? { ...mark, ai: false } : mark)); setSelected(null); } : undefined}
           onCheckArea={() => { setMarks(list => list.map(mark => mark.id === current.id ? { ...mark, kind: 'area', label: undefined } : mark)); setSelected(null); }}
           onRemove={() => { setMarks(list => list.filter(mark => mark.id !== current.id)); setSelected(null); }}
           onClose={() => setSelected(null)} />}
 
+        {aiGroups.length > 0 && !current && <AiCheckList groups={aiGroups} colorOf={colorOf} photoUrl={photoUrl} size={photoSize}
+          onHot={label => highlight(label === null ? null : mark => aiNamed(mark, label))}
+          onConfirm={confirmAi} onRename={renameAi} onRemove={removeAi} />}
+
         {unnamedGroups(visible).length > 0 && !current && <GroupList groups={unnamedGroups(visible)} names={names} colorOf={colorOf}
-          photoUrl={photoUrl} size={photoSize} onHot={setHot} onName={nameGroup} onDrop={dropGroup} />}
+          photoUrl={photoUrl} size={photoSize}
+          onHot={group => highlight(group === null ? null : mark => mark.kind === 'object' && !mark.label && mark.group === group)}
+          onName={nameGroup} onDrop={dropGroup} />}
 
         <section className="card teach-tools">
           <h2>What should Viweb learn?</h2>
@@ -451,11 +518,20 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
 
         <section className="card teach-go">
           {teachError && <ErrorBox message={teachError} />}
+          {askUnchecked && unchecked.length > 0 && <div className="teach-unchecked" role="alert">
+            <p><b>{unchecked.length} {unchecked.length === 1 ? 'box was' : 'boxes were'} named by AI and not checked.</b> A wrong name
+              teaches Viweb the wrong part.</p>
+            <div className="row">
+              <button type="button" className="btn small dark" onClick={() => setAskUnchecked(false)}>Check them first</button>
+              <button type="button" className="btn small ghost" onClick={() => void teach(true)}>Teach anyway</button>
+            </div>
+          </div>}
           <button type="button" className="btn dark large block" disabled={teaching || (!areas.length && !named.length)} onClick={() => void teach()}>
             {teaching ? <><span className="spinner" /> Teaching…</> : <><Icon name="bolt" /> Teach Viweb</>}
           </button>
           <p className="small muted">
             {named.length > 0 && `Learns ${counts.filter(item => item.count).length} kinds of parts from ${named.length} boxes. `}
+            {unchecked.length > 0 && `${unchecked.length} named by AI still to check. `}
             {areas.length > 0 && 'The defect check is ready in under a minute. '}
             {!areas.length && !named.length && 'Name at least one part first.'}
           </p>
@@ -499,6 +575,51 @@ function Crop({ src, box, size }: { src: string; box: Mark; size: { width: numbe
   </svg>;
 }
 
+/** Names the AI gave: one row per name to confirm, rename or remove all its boxes at once. */
+function AiCheckList({ groups, colorOf, photoUrl, size, onHot, onConfirm, onRename, onRemove }: {
+  groups: { label: string; boxes: Mark[] }[]; colorOf: (name: string) => string; photoUrl: string;
+  size: { width: number; height: number } | null;
+  onHot: (label: string | null) => void; onConfirm: (label: string) => void;
+  onRename: (label: string, name: string) => void; onRemove: (label: string) => void;
+}) {
+  const total = groups.reduce((sum, item) => sum + item.boxes.length, 0);
+  return <section className="card ai-check" aria-label="Names given by AI">
+    <div className="row"><h2 className="spacer">✨ Names given by AI</h2><span className="chip plain">{total} to check</span></div>
+    <p className="small muted">Point at a row to see its boxes on the photo. Remove the boxes that are wrong one by one, then confirm the rest.</p>
+    <ul>{groups.map(({ label, boxes }) => <AiRow key={label} label={label} boxes={boxes} color={colorOf(label)} photoUrl={photoUrl} size={size}
+      onHot={onHot} onConfirm={onConfirm} onRename={onRename} onRemove={onRemove} />)}</ul>
+  </section>;
+}
+
+function AiRow({ label, boxes, color, photoUrl, size, onHot, onConfirm, onRename, onRemove }: {
+  label: string; boxes: Mark[]; color: string; photoUrl: string; size: { width: number; height: number } | null;
+  onHot: (label: string | null) => void; onConfirm: (label: string) => void;
+  onRename: (label: string, name: string) => void; onRemove: (label: string) => void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState('');
+  const what = boxes.length === 1 ? '1 box' : `${boxes.length} boxes`;
+  return <li className="ai-row" style={{ ['--tag' as string]: color }}
+    onMouseEnter={() => onHot(label)} onMouseLeave={() => onHot(null)} onFocus={() => onHot(label)} onBlur={() => onHot(null)}>
+    <Crop src={photoUrl} box={boxes[0]} size={size} />
+    <div className="group-body">
+      <div className="row"><b className="spacer">{label}</b><small className="muted">{what}</small></div>
+      {renaming ? <form className="row" onSubmit={event => { event.preventDefault(); if (cleanName(draft)) onRename(label, draft); }}>
+        <input className="spacer" list="teach-part-names" maxLength={80} autoFocus placeholder="Right name" value={draft}
+          onChange={event => setDraft(event.target.value)} aria-label={`New name for ${what} named ${label}`} />
+        <button type="submit" className="btn dark small" disabled={!cleanName(draft)}>Rename</button>
+        <button type="button" className="btn ghost small" onClick={() => setRenaming(false)}>Back</button>
+      </form> : <div className="row">
+        <button type="button" className="btn dark small" onClick={() => onConfirm(label)} aria-label={`Confirm ${what} named ${label}`}>
+          <Icon name="check" /> Right</button>
+        <button type="button" className="btn small" onClick={() => setRenaming(true)}>Rename all</button>
+        <button type="button" className="btn ghost small" onClick={() => onRemove(label)} aria-label={`Remove ${what} named ${label}`}>
+          <Icon name="trash" /></button>
+      </div>}
+    </div>
+  </li>;
+}
+
 /** Every look-alike group found on the photo: name it once and all its boxes are named. */
 function GroupList({ groups, names, colorOf, photoUrl, size, onHot, onName, onDrop }: {
   groups: Group[]; names: string[]; colorOf: (name: string) => string; photoUrl: string;
@@ -509,7 +630,6 @@ function GroupList({ groups, names, colorOf, photoUrl, size, onHot, onName, onDr
   return <section className="card group-list" aria-label="Name the parts">
     <div className="row"><h2 className="spacer">Name the parts</h2><span className="chip plain">{total} boxes</span></div>
     <p className="small muted">Parts that look the same are in one row. Type a name once and every box in that row gets it.</p>
-    <datalist id="teach-part-names">{names.map(name => <option key={name} value={name} />)}</datalist>
     <ul>
       {groups.map(({ group, boxes }) => <GroupRow key={group} group={group} boxes={boxes} names={names} colorOf={colorOf}
         photoUrl={photoUrl} size={size} onHot={onHot} onName={onName} onDrop={onDrop} />)}
@@ -565,9 +685,9 @@ function PartNames({ names, counts, active, colorOf, onActive, onAdd }: {
   </div>;
 }
 
-function NamePart({ mark, names, colorOf, alike, onName, onCheckArea, onRemove, onClose }: {
+function NamePart({ mark, names, colorOf, alike, onName, onConfirm, onCheckArea, onRemove, onClose }: {
   mark: Mark; names: string[]; colorOf: (name: string) => string; alike: number;
-  onName: (name: string, alike: boolean) => void; onCheckArea: () => void; onRemove: () => void; onClose: () => void;
+  onName: (name: string, alike: boolean) => void; onConfirm?: () => void; onCheckArea: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const [draft, setDraft] = useState('');
   const [all, setAll] = useState(true);
@@ -578,6 +698,11 @@ function NamePart({ mark, names, colorOf, alike, onName, onCheckArea, onRemove, 
     <div className="row"><h2 className="spacer">{mark.kind === 'area' ? 'Defect check area' : mark.label ? `Rename “${mark.label}”` : 'What is this part?'}</h2>
       <button type="button" className="btn ghost small" aria-label="Close" onClick={onClose}><Icon name="close" /></button></div>
     {mark.kind === 'object' && <>
+      {onConfirm && <div className="teach-unchecked">
+        <p>Viweb named this <b>{mark.label}</b>. Is that right?</p>
+        <div className="row"><button type="button" className="btn small dark" onClick={onConfirm}><Icon name="check" /> Yes, it is a {mark.label}</button></div>
+        <p className="small muted">If not, choose or type the right name below, or remove the box.</p>
+      </div>}
       {suggestions.length > 0 && <div className="name-chips">
         {suggestions.map(name => <button key={name} type="button" className="name-chip" onClick={() => onName(name, all)}>
           <span className="swatch" style={{ background: colorOf(name) }} />{name}</button>)}
