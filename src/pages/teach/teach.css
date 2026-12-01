@@ -60,13 +60,35 @@
 .verdict ul, .teach-status ul { display: grid; gap: .35rem; list-style: none; margin: 0; padding: 0; }
 .verdict li, .teach-status li { display: flex; gap: .4rem; align-items: center; justify-content: center; }
 .teach-status li { justify-content: flex-start; }
-.verdict.pass { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
-.verdict.fail { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
 .verdict p { display: flex; gap: .5rem; align-items: center; justify-content: center; margin: 0; }
 .teach-page .bad { color: var(--bad); }
 
 .teach-page .segmented { display: inline-flex; padding: 3px; gap: 3px; border-radius: 12px; background: var(--line); }
 .teach-page .segmented.block { display: flex; }
-.teach-page .segmented button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+.teach-page .segmented button { flex: 1; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
   padding: .5rem .9rem; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
 .teach-page .segmented button.on { background: var(--white); color: var(--ink); box-shadow: var(--shadow); }
+
+/* Part naming */
+.teach-photo-bar { align-items: center; gap: .75rem; flex-wrap: wrap; }
+.mc-box.object { border-color: var(--tag, var(--object)); background: transparent; }
+.mc-box.object .mc-tag, .mc-box.found .mc-tag { background: var(--tag, var(--object)); color: var(--ink); }
+.mc-box.found { border-color: var(--tag, var(--object)); }
+.mc-box.unnamed { border-color: rgb(255 255 255 / 85%); border-style: dashed; box-shadow: 0 0 0 1px rgb(17 17 17 / 55%); }
+.mc-box.unnamed .mc-tag { background: rgb(17 17 17 / 75%); color: var(--white); }
+.mc-box.selected { outline: 3px solid var(--orange-400); outline-offset: 2px; z-index: 2; }
+.name-part { display: grid; gap: .75rem; padding: 1.15rem; border: 2px solid var(--orange-400); }
+.name-part h2 { margin: 0; font-size: 1.05rem; }
+.part-names { display: grid; gap: .6rem; }
+.name-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.name-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .65rem; border: 2px solid var(--line); border-radius: 999px;
+  background: var(--white); font: inherit; font-weight: 600; cursor: pointer; }
+.name-chip b { padding: 0 .35rem; border-radius: 999px; background: var(--line); font-size: .78rem; }
+.name-chip.on { border-color: var(--chip, var(--ink)); background: var(--orange-50); }
+.part-counts { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.part-counts th, .part-counts td { padding: .35rem .4rem; border-bottom: 1px solid var(--line); text-align: right; }
+.part-counts th:first-child, .part-counts thead th:first-child { text-align: left; }
+.part-counts tbody th { display: flex; align-items: center; gap: .4rem; font-weight: 600; }
+.part-counts tr.ok td:nth-child(2) { color: var(--ok); font-weight: 700; }
+.part-counts tr.bad td:nth-child(2) { color: var(--bad); font-weight: 700; }
+.verdict .reason { margin: 0; font-weight: 600; }

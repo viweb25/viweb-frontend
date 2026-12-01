@@ -42,8 +42,8 @@ export function ModePicker({ mode, onChoose }: { mode: TrainingMode; onChoose: (
 }
 
 export function oneShotProblem(options: OneShotOptions) {
-  if (!Number.isInteger(options.samples) || options.samples < 20 || options.samples > 3000) {
-    return 'Generated samples must be a whole number from 20 to 3000.';
+  if (!Number.isInteger(options.samples) || options.samples < 20 || options.samples > 10000) {
+    return 'Generated samples must be a whole number from 20 to 10,000.';
   }
   if (!Number.isFinite(options.max_rotation) || options.max_rotation < 0 || options.max_rotation > 180) {
     return 'Maximum tilt must be from 0 to 180 degrees.';
@@ -64,10 +64,10 @@ export function OneShotPanel({ value, onChange }: { value: OneShotOptions; onCha
     </div>
     <div className="fields">
       <label className="field">Generated samples
-        <input type="number" min={20} max={3000} step={50} value={Number.isNaN(value.samples) ? '' : value.samples}
+        <input type="number" min={20} max={10000} step={50} value={Number.isNaN(value.samples) ? '' : value.samples}
           onChange={event => {
             const samples = event.target.valueAsNumber;
-            onChange({ ...value, samples, validation_samples: Math.min(600, Math.max(10, Math.round((samples || 0) / 5))) });
+            onChange({ ...value, samples, validation_samples: Math.min(1000, Math.max(10, Math.round((samples || 0) / 10))) });
           }} />
         <small>More samples learn more variation but train longer. 300 is a good start.</small>
       </label>

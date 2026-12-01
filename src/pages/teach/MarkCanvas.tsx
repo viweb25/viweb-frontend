@@ -1,27 +1,40 @@
-/* A photo you can draw boxes on, and that shows results laid over it. */
+/* A photo you can draw boxes on, click boxes to select them, and lay results over. */
 import { useRef, useState, type PointerEvent } from 'react';
 
 import { Icon } from '../../ui/Icon';
+import { uuid } from './uuid';
 
 export type MarkKind = 'area' | 'object';
-export type Mark = { id: string; kind: MarkKind; x1: number; y1: number; x2: number; y2: number };
-export type Overlay = { kind: 'defect' | 'found' | 'missing'; label: string; x1: number; y1: number; x2: number; y2: number };
+export type Mark = {
+  id: string;
+  kind: MarkKind;
+  x1: number; y1: number; x2: number; y2: number;
+  /** Part name for objects; empty means "not named yet". */
+  label?: string;
+  /** Suggested by "Find parts automatically" (not drawn by hand). */
+  suggested?: boolean;
+  /** Suggestions with the same group look alike. */
+  group?: number;
+  /** A detail inside a bigger part (fan blade, switch lever). */
+  inner?: boolean;
+};
+export type Overlay = { kind: 'defect' | 'found' | 'missing'; label: string; color?: string; x1: number; y1: number; x2: number; y2: number };
 
-const MIN_SIZE = 0.02;
-
+const MIN_SIZE = 0.01;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
-export const MARK_NAMES: Record<MarkKind, string> = { area: 'Defect check area', object: 'Object to count' };
-
-export function MarkCanvas({ src, marks, tool, onChange, overlays = [], heatmap, objectName, alt }: {
+export function MarkCanvas({ src, marks, tool, onChange, onSelect, selected, colorOf, overlays = [], heatmap, alt }: {
   src: string;
   marks: Mark[];
   /** Which mark a drag creates; null means the photo is read-only. */
   tool: MarkKind | null;
   onChange?: (marks: Mark[]) => void;
+  /** A click (no drag) selects the smallest box under the pointer. */
+  onSelect?: (id: string | null) => void;
+  selected?: string | null;
+  colorOf?: (label: string) => string;
   overlays?: Overlay[];
   heatmap?: string | null;
-  objectName?: string;
   alt: string;
 }) {
   const surface = useRef<HTMLDivElement>(null);
@@ -37,7 +50,7 @@ export function MarkCanvas({ src, marks, tool, onChange, overlays = [], heatmap,
     if (!tool || event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     start.current = point(event);
-    setDraft({ id: crypto.randomUUID(), kind: tool, ...corners(start.current, start.current) });
+    setDraft({ id: uuid(), kind: tool, ...corners(start.current, start.current) });
   }
 
   function move(event: PointerEvent<HTMLDivElement>) {
@@ -45,23 +58,46 @@ export function MarkCanvas({ src, marks, tool, onChange, overlays = [], heatmap,
     setDraft({ ...draft, ...corners(start.current, point(event)) });
   }
 
-  function up() {
-    if (draft && draft.x2 - draft.x1 >= MIN_SIZE && draft.y2 - draft.y1 >= MIN_SIZE) onChange?.([...marks, draft]);
+  function up(event: PointerEvent<HTMLDivElement>) {
+    if (draft && start.current) {
+      const big = draft.x2 - draft.x1 >= MIN_SIZE && draft.y2 - draft.y1 >= MIN_SIZE;
+      if (big) {
+        onChange?.([...marks, draft]);
+        onSelect?.(draft.id);
+      } else if (onSelect) {
+        const { x, y } = point(event);
+        const under = marks
+          .filter(mark => mark.x1 <= x && x <= mark.x2 && mark.y1 <= y && y <= mark.y2)
+          .sort((a, b) => (a.x2 - a.x1) * (a.y2 - a.y1) - (b.x2 - b.x1) * (b.y2 - b.y1));
+        onSelect(under[0]?.id ?? null);
+      }
+    }
     start.current = null;
     setDraft(null);
   }
 
   const shown = draft ? [...marks, draft] : marks;
   return <div className={`mark-canvas${tool ? ' drawing' : ''}`}>
-    <div ref={surface} className="mc-surface" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={surface} className="mc-surface" onPointerDown={down} onPointerMove={move} onPointerUp={up}
+      onPointerCancel={() => { start.current = null; setDraft(null); }}>
       <img src={src} alt={alt} draggable={false} />
       {heatmap && <img className="mc-heat" src={heatmap} alt="" aria-hidden="true" />}
-      {shown.map(mark => <div key={mark.id} className={`mc-box ${mark.kind}`} style={place(mark)}>
-        <span className="mc-tag">{mark.kind === 'area' ? 'Check area' : objectName || 'Object'}</span>
-        {onChange && mark !== draft && <button type="button" className="mc-remove" aria-label={`Remove ${MARK_NAMES[mark.kind].toLowerCase()}`}
-          onClick={() => onChange(marks.filter(item => item.id !== mark.id))}><Icon name="close" size={12} /></button>}
-      </div>)}
-      {overlays.map((item, index) => <div key={index} className={`mc-box ${item.kind}`} style={place(item)}>
+      {shown.map(mark => {
+        const named = mark.kind === 'object' && mark.label;
+        const color = named && colorOf ? colorOf(mark.label!) : undefined;
+        const tag = mark.kind === 'area' ? 'Check area' : mark.label || '?';
+        return <div key={mark.id}
+          className={`mc-box ${mark.kind}${mark.kind === 'object' && !mark.label ? ' unnamed' : ''}${mark.id === selected ? ' selected' : ''}`}
+          style={{ ...place(mark), ...(color ? { borderColor: color, ['--tag' as string]: color } : {}) }}>
+          <span className="mc-tag">{tag}</span>
+          {onChange && mark !== draft && mark.id === selected && <button type="button" className="mc-remove"
+            aria-label="Remove this box" onClick={() => { onChange(marks.filter(item => item.id !== mark.id)); onSelect?.(null); }}>
+            <Icon name="close" size={12} />
+          </button>}
+        </div>;
+      })}
+      {overlays.map((item, index) => <div key={index} className={`mc-box ${item.kind}`}
+        style={{ ...place(item), ...(item.color ? { borderColor: item.color, ['--tag' as string]: item.color } : {}) }}>
         <span className="mc-tag">{item.label}</span>
       </div>)}
     </div>

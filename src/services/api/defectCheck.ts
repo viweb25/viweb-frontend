@@ -45,3 +45,19 @@ export function inspectDefects(orgId: string, datasetId: string, image: Blob, se
     body: image,
   });
 }
+
+/** A part found by "Find parts automatically". Same `group` = looks alike. */
+export type PartSuggestion = {
+  x1: number; y1: number; x2: number; y2: number;
+  score: number;
+  group: number;
+  /** Detail inside a bigger part (fan blade, switch lever). */
+  inner: boolean;
+};
+
+export function suggestParts(orgId: string, datasetId: string, photoId: string) {
+  return request<{ parts: PartSuggestion[]; groups: number }>(
+    `/api/v1/organisations/${orgId}/training-datasets/${datasetId}/photos/${photoId}/part-suggestions`,
+    { method: 'POST' },
+  );
+}
