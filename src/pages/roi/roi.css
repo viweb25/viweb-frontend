@@ -123,3 +123,10 @@
 .roi-side img { width: 100%; height: 100%; object-fit: contain; background: var(--tint); border-radius: 8px; }
 .roi-side figcaption { text-align: center; font-size: .85rem; color: var(--ink-3); padding-top: .25rem; }
 .roi-page .bad { color: var(--bad); }
+
+/* Suggestion groups */
+.roi-groups { display: grid; gap: .45rem; margin: .5rem 0; padding: 0; list-style: none; }
+.roi-groups li { display: grid; gap: .15rem; padding: .45rem; border: 1px dashed var(--ink-3); border-radius: 10px; background: var(--tint); }
+.roi-groups input { min-width: 0; padding: .3rem .45rem; }
+.roi-groups .row { align-items: center; gap: .3rem; }
+.roi-groups .link { padding: 0; border: 0; background: none; color: var(--ink-2); text-align: left; text-decoration: underline; cursor: pointer; font: inherit; }

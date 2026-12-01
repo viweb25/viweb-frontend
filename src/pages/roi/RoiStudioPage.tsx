@@ -153,6 +153,17 @@ function Studio({ orgId, datasetId }: { orgId: string; datasetId: string }) {
   </main>;
 }
 
+/** Names given automatically ("Region 3", "Suggestion 7"); never shown on the photo. */
+const AUTO_NAME = /^(Region|Ignore|Suggestion) \d+$/;
+
+/** The tag shown on the photo: the part's name, not a number. */
+function tagOf(region: EditRegion) {
+  if (region.candidate) return region.rule?.component ?? '';
+  if (!AUTO_NAME.test(region.name)) return region.name;
+  if (region.role === 'ignore') return 'Ignore';
+  return region.rule?.component || (region.rule?.kind === 'defect' ? 'No defects' : '');
+}
+
 function strip(region: EditRegion): Region {
   const { id, name, shape, geometry, role, rule, mandatory } = region;
   return { id, name, shape, geometry, role, rule, mandatory };
@@ -313,7 +324,7 @@ function SetupView({ orgId, dataset, trained, referenceId, onReference, history,
     id: region.id,
     shape: toShape(region, size.width, size.height),
     className: region.candidate ? 'candidate' : region.role === 'ignore' ? 'ignore' : `rule-${region.rule?.kind ?? 'none'}`,
-    label: region.candidate ? (region.rule?.component || '?') : region.name,
+    label: tagOf(region),
     hidden: region.hidden,
   })) : [];
   const defectCount = regions.filter(region => !region.candidate && region.role === 'inspect' && region.rule?.kind === 'defect').length;
@@ -348,7 +359,15 @@ function SetupView({ orgId, dataset, trained, referenceId, onReference, history,
       </section>
       {candidates.length > 0 && <section>
         <div className="row"><h2 className="spacer">Suggestions</h2><span className="chip plain">{candidates.length}</span></div>
-        <p className="small muted">Click a dashed box to review it.</p>
+        <p className="small muted">Parts that look the same are in one row. Name a row to accept all its boxes as “Part is present” regions, or click a dashed box to review it alone.</p>
+        <datalist id="roi-group-names">{classes.map(name => <option key={name} value={name} />)}</datalist>
+        <ul className="roi-groups">
+          {suggestionGroups(candidates).map(({ group, boxes }) => <SuggestionGroup key={group} count={boxes.length}
+            onShow={() => setSelected(boxes[0].id)}
+            onName={name => history.set(value => value.map(region => region.candidate && region.group === group
+              ? { ...region, candidate: false, name, rule: { kind: 'present', component: name, confidence: 0.5 } } : region))}
+            onReject={() => history.set(value => value.filter(region => !(region.candidate && region.group === group)))} />)}
+        </ul>
         <button type="button" className="btn ghost small block" onClick={() => { history.set(value => value.filter(region => !region.candidate)); setSelected(null); }}>
           <Icon name="close" /> Reject all suggestions</button>
       </section>}
@@ -420,13 +439,40 @@ function SetupView({ orgId, dataset, trained, referenceId, onReference, history,
   </div>;
 }
 
+function suggestionGroups(candidates: EditRegion[]) {
+  const byGroup = new Map<number, EditRegion[]>();
+  for (const region of candidates) byGroup.set(region.group ?? -1, [...(byGroup.get(region.group ?? -1) ?? []), region]);
+  return [...byGroup].map(([group, boxes]) => ({ group, boxes })).sort((a, b) => b.boxes.length - a.boxes.length);
+}
+
+function SuggestionGroup({ count, onShow, onName, onReject }: {
+  count: number; onShow: () => void; onName: (name: string) => void; onReject: () => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const name = draft.trim().replace(/\s+/g, ' ').slice(0, 80);
+  const what = count === 1 ? '1 box' : `${count} boxes`;
+  return <li>
+    <form className="row" onSubmit={event => { event.preventDefault(); if (name) onName(name); }}>
+      <input className="spacer" list="roi-group-names" maxLength={80} placeholder="Name: bolt, switch…" value={draft}
+        onFocus={onShow} onChange={event => setDraft(event.target.value)} aria-label={`Name for ${what}`} />
+      <button type="submit" className="btn dark small" disabled={!name}>Accept</button>
+    </form>
+    <div className="row"><button type="button" className="link small spacer" onClick={onShow}>{what}: show</button>
+      <button type="button" className="btn ghost small" aria-label={`Reject ${what}`} onClick={onReject}><Icon name="close" /></button></div>
+  </li>;
+}
+
 function RegionProperties({ region, classes, size, trained, alike, onChange, onAccept, onDelete, onDuplicate }: {
   region: EditRegion; classes: string[]; size: { width: number; height: number }; trained: boolean; alike: number;
   onChange: (change: Partial<EditRegion>, record?: boolean) => void; onAccept: (alike: boolean) => void; onDelete: () => void; onDuplicate: () => void;
 }) {
   const shape = toShape(region, size.width, size.height);
   const rule = region.rule;
-  const setRule = (change: Partial<RoiRule>) => onChange({ rule: { ...(rule ?? { kind: 'defect' }), ...change } as RoiRule });
+  const setRule = (change: Partial<RoiRule>) => {
+    // A region still carrying an automatic name ("Region 3") is named after its part.
+    const follow = change.component && (AUTO_NAME.test(region.name) || region.name === rule?.component);
+    onChange({ rule: { ...(rule ?? { kind: 'defect' }), ...change } as RoiRule, ...(follow ? { name: change.component!.slice(0, 80) } : {}) });
+  };
   const setShape = (next: Shape) => onChange(toGeometry(next, size.width, size.height));
   const number = (label: string, value: number, apply: (value: number) => void, step = 1) => <label className="field compact">{label}
     <input type="number" step={step} value={Math.round(value * 10) / 10} onChange={event => { const v = event.target.valueAsNumber; if (Number.isFinite(v)) apply(v); }} />

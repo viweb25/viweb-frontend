@@ -74,7 +74,8 @@
 .mc-box.object { border-color: var(--tag, var(--object)); background: transparent; }
 .mc-box.object .mc-tag, .mc-box.found .mc-tag { background: var(--tag, var(--object)); color: var(--ink); }
 .mc-box.found { border-color: var(--tag, var(--object)); }
-.mc-box.unnamed { border-color: rgb(255 255 255 / 85%); border-style: dashed; box-shadow: 0 0 0 1px rgb(17 17 17 / 55%); }
+.mc-box.unnamed { border-color: var(--group, rgb(255 255 255 / 85%)); border-style: dashed; box-shadow: 0 0 0 1px rgb(17 17 17 / 55%); }
+.mc-box.unnamed.hot { border-style: solid; border-width: 3.5px; background: rgb(255 255 255 / 18%); z-index: 1; }
 .mc-box.unnamed .mc-tag { background: rgb(17 17 17 / 75%); color: #fff; }
 .mc-box.selected { outline: 3px solid var(--orange-400); outline-offset: 2px; z-index: 2; }
 .name-part { display: grid; gap: .75rem; padding: 1.15rem; border: 2px solid var(--orange-400); }
@@ -92,3 +93,17 @@
 .part-counts tr.ok td:nth-child(2) { color: var(--ok); font-weight: 700; }
 .part-counts tr.bad td:nth-child(2) { color: var(--bad); font-weight: 700; }
 .verdict .reason { margin: 0; font-weight: 600; }
+
+/* Look-alike groups */
+.group-list { display: grid; gap: .6rem; padding: 1.15rem; border: 2px solid var(--accent); }
+.group-list h2 { margin: 0; font-size: 1.05rem; }
+.group-list p { margin: 0; }
+.group-list ul { display: grid; gap: .5rem; max-height: 440px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.group-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: .6rem; align-items: center; padding: .45rem;
+  border: 1px solid var(--line); border-left: 4px solid var(--group); border-radius: 10px; background: var(--white); }
+.group-row:hover, .group-row:focus-within { border-color: var(--group); }
+.group-crop { display: block; width: 56px; height: 56px; border-radius: 6px; background: var(--canvas); }
+.group-body { display: grid; gap: .3rem; min-width: 0; }
+.group-body input { min-width: 0; padding: .35rem .5rem; }
+.group-meta { align-items: center; gap: .3rem; flex-wrap: wrap; }
+.name-chip.mini { padding: .1rem .45rem; font-size: .78rem; border-width: 1px; }
