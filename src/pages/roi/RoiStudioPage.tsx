@@ -287,11 +287,12 @@ function SetupView({ orgId, dataset, trained, referenceId, onReference, history,
     setFinding(true);
     setNote('');
     try {
-      const { parts } = await suggestParts(orgId, dataset.id, referenceId);
+      // The project's part names: suggestions matching one come back already named.
+      const { parts } = await suggestParts(orgId, dataset.id, referenceId, (dataset.classes ?? []).slice(0, 20));
       const kept = history.value.filter(region => !region.candidate);
       const fresh: EditRegion[] = parts.filter(part => !part.inner).map((part, index) => ({
         id: uuid(), name: `Suggestion ${index + 1}`, shape: 'rect', geometry: { x: part.x1, y: part.y1, w: part.x2 - part.x1, h: part.y2 - part.y1 },
-        role: 'inspect', rule: { kind: 'present', component: '', confidence: 0.5 }, mandatory: true, candidate: true, group: part.group,
+        role: 'inspect', rule: { kind: 'present', component: part.label ?? '', confidence: 0.5 }, mandatory: true, candidate: true, group: part.group,
       }));
       history.set([...kept, ...fresh]);
       setNote(fresh.length ? `${fresh.length} suggested regions. Review each one: accept, change or reject. Suggestions are not saved until accepted.`
@@ -363,6 +364,7 @@ function SetupView({ orgId, dataset, trained, referenceId, onReference, history,
         <datalist id="roi-group-names">{classes.map(name => <option key={name} value={name} />)}</datalist>
         <ul className="roi-groups">
           {suggestionGroups(candidates).map(({ group, boxes }) => <SuggestionGroup key={group} count={boxes.length}
+            suggested={boxes[0].rule?.component ?? ''}
             onShow={() => setSelected(boxes[0].id)}
             onName={name => history.set(value => value.map(region => region.candidate && region.group === group
               ? { ...region, candidate: false, name, rule: { kind: 'present', component: name, confidence: 0.5 } } : region))}
@@ -384,7 +386,7 @@ function SetupView({ orgId, dataset, trained, referenceId, onReference, history,
           onClick={() => setRole(value => value === 'ignore' ? 'inspect' : 'ignore')}><Icon name="stop" /><span>Ignore region</span></button>
         <span className="spacer" />
         <button type="button" className="btn small dark" disabled={finding} onClick={() => void autoDetect()}>
-          {finding ? <><span className="spinner" /> Finding…</> : <><Icon name="wand" /> Auto detect regions</>}</button>
+          {finding ? <><span className="spinner" /> {dataset.classes?.length ? 'Finding and naming… about 30 s' : 'Finding…'}</> : <><Icon name="wand" /> Auto detect regions</>}</button>
       </div>
       {note && <p className="roi-note small" role="status">{note}</p>}
       {size ? <RoiCanvas ref={canvas} src={src} width={size.width} height={size.height} regions={canvasRegions} selected={selected}
@@ -445,10 +447,10 @@ function suggestionGroups(candidates: EditRegion[]) {
   return [...byGroup].map(([group, boxes]) => ({ group, boxes })).sort((a, b) => b.boxes.length - a.boxes.length);
 }
 
-function SuggestionGroup({ count, onShow, onName, onReject }: {
-  count: number; onShow: () => void; onName: (name: string) => void; onReject: () => void;
+function SuggestionGroup({ count, suggested, onShow, onName, onReject }: {
+  count: number; suggested: string; onShow: () => void; onName: (name: string) => void; onReject: () => void;
 }) {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(suggested);
   const name = draft.trim().replace(/\s+/g, ' ').slice(0, 80);
   const what = count === 1 ? '1 box' : `${count} boxes`;
   return <li>

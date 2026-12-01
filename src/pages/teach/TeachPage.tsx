@@ -167,6 +167,8 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
   const [photoSize, setPhotoSize] = useState<{ width: number; height: number } | null>(null);
   /** Quick naming: clicking an unnamed box gives it the chosen name at once. */
   const [brush, setBrush] = useState(false);
+  /** Names typed before "Find parts": parts matching them come back already named. */
+  const [lookFor, setLookFor] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -187,6 +189,7 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
       setMarks([...areas, ...parts]);
       const known = dataset.classes?.length ? dataset.classes : [...new Set(parts.map(part => part.label!))];
       setNames(known);
+      setLookFor(known.join(', '));
       setActiveName(known[0] ?? '');
       const samples = job?.options?.one_shot?.samples;
       if (samples) setImages(IMAGE_COUNTS.reduce((best, item) => Math.abs(item.value - samples) < Math.abs(best - samples) ? item.value : best, 500));
@@ -231,18 +234,35 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
   async function findParts() {
     setFinding(true);
     setFindNote('');
+    const wanted: string[] = [];
+    for (const typed of lookFor.split(/[,\n]/).map(cleanName).filter(Boolean)) {
+      const key = typed.toLowerCase();
+      if (!wanted.some(name => name.toLowerCase() === key)) wanted.push(names.find(known => known.toLowerCase() === key) ?? typed);
+    }
+    wanted.splice(20);
     try {
-      const { parts: found } = await suggestParts(orgId, datasetId, photo.id);
+      const { parts: found, named: searched } = await suggestParts(orgId, datasetId, photo.id, wanted);
+      // Use the operator's spelling of each name, and remember new names.
+      const spelling = new Map(wanted.map(name => [name.toLowerCase(), name]));
+      for (const name of wanted) addName(name);
       // Keep everything the operator drew or named; replace earlier unnamed suggestions.
       const kept = marks.filter(mark => !(mark.suggested && !mark.label));
-      const fresh = found
+      const fresh: Mark[] = found
         .filter(part => !kept.some(mark => mark.kind === 'object' && overlap(mark, part) > 0.6))
-        .map(part => ({ id: uuid(), kind: 'object' as const, suggested: true, ...part }));
+        .map(({ label, ...part }) => ({
+          id: uuid(), kind: 'object' as const, suggested: true, ...part,
+          ...(label ? { label: spelling.get(label.toLowerCase()) ?? label } : {}),
+        }));
       setMarks([...kept, ...fresh]);
-      const shown = fresh.filter(part => !part.inner).length;
-      setFindNote(fresh.length
-        ? `Found ${shown} parts${fresh.length > shown ? ` and ${fresh.length - shown} small details` : ''}. Click a box to name it.`
-        : 'No new parts found. Draw boxes by hand instead.');
+      const shown = fresh.filter(part => !part.inner);
+      const byName = new Map<string, number>();
+      for (const part of shown) if (part.label) byName.set(part.label, (byName.get(part.label) ?? 0) + 1);
+      const namedText = [...byName].map(([name, count]) => `${count} ${name}`).join(', ');
+      const details = fresh.length > shown.length ? ` and ${fresh.length - shown.length} small details` : '';
+      setFindNote(!fresh.length ? 'No new parts found. Draw boxes by hand instead.'
+        : wanted.length && !searched ? `Found ${shown.length} parts${details}. Finding parts by name is not installed on this server, so name the rows yourself.`
+          : byName.size ? `Found ${shown.length} parts${details}. Viweb named ${namedText}. Check them: click a wrong box to rename or remove it.`
+            : `Found ${shown.length} parts${details}. Click a box to name it.`);
       setTool('object');
     } catch (cause) {
       setFindNote(errorText(cause, 'Could not find parts automatically. Draw boxes by hand instead.'));
@@ -364,8 +384,14 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
     {view === 'mark' ? <div className="teach-columns">
       <section className="card teach-photo">
         <div className="row teach-photo-bar">
+          <label className="field teach-look-for">What parts are on it? <small>(optional, separate with commas)</small>
+            <input maxLength={400} placeholder="circuit breaker, wire, bolt, fan" value={lookFor} disabled={finding}
+              onChange={event => setLookFor(event.target.value)}
+              onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void findParts(); } }} />
+          </label>
           <button type="button" className="btn dark" disabled={finding} onClick={() => void findParts()}>
-            {finding ? <><span className="spinner" /> Finding parts…</> : <><Icon name="wand" /> Find parts automatically</>}
+            {finding ? <><span className="spinner" /> {lookFor.trim() ? 'Finding and naming parts… about 30 s' : 'Finding parts…'}</>
+              : <><Icon name="wand" /> {lookFor.trim() ? 'Find and name parts' : 'Find parts automatically'}</>}
           </button>
           {parts.some(part => part.inner) && <label className="check">
             <input type="checkbox" checked={details} onChange={event => setDetails(event.target.checked)} /> Show small details</label>}
