@@ -15,6 +15,7 @@ export type Route =
   | { page: 'program'; id: string }
   | { page: 'results'; run?: string }
   | { page: 'inspect' }
+  | { page: 'teach'; dataset?: string }
   | { page: 'operator'; program?: string }
   | { page: 'team' }
   | { page: 'module'; key: string }
@@ -41,6 +42,7 @@ export function parseRoute(path = window.location.pathname): Route {
   if (parts[0] === 'guide') return { page: 'guide' };
   if (parts[0] === 'operator') return { page: 'operator', program: parts[1] };
   if (parts[0] === 'inspect') return { page: 'inspect' };
+  if (parts[0] === 'teach') return { page: 'teach', dataset: parts[1] };
   if (parts[0] === 'team') return { page: 'team' };
   return { page: 'home' };
 }
