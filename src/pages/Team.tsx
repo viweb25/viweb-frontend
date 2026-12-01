@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useSession } from '../context/SessionContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { listWorkspaceMembers, sendWorkspaceInvitation, type WorkspaceMember } from '../services/api/auth';
+import { PageHeader } from '../ui/PageHeader';
 import { Icon } from '../ui/Icon';
 import { ErrorBox, Loading, errorText, initials } from '../ui/common';
 
@@ -32,9 +33,8 @@ export function Team() {
   }, [org, attempt]);
 
   return <main className="page workspace-page">
-    <header className="page-head">
-      <div><h1>Workspace and team</h1><p>{org!.name} · You are a {org!.role}.</p></div>
-    </header>
+    <PageHeader title="Workspace and team" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Workspace and team' }]}
+      description={`${org!.name} · You are a ${org!.role}.`} />
 
     <div className="workspace-columns"><section className="card">
       <div className="card-head"><h2>Team members</h2>{members && <span className="chip plain">{members.length}</span>}</div>

@@ -1,0 +1,53 @@
+import { useCallback, useEffect, useState } from 'react';
+
+/** 'system' follows the operating system; the others pin the theme. */
+export type ThemeChoice = 'light' | 'dark' | 'system';
+
+/** Also read by the inline script in index.html, which applies the theme before first paint. */
+export const THEME_KEY = 'vision-studio.theme';
+
+export function readTheme(): ThemeChoice {
+  try {
+    const value = localStorage.getItem(THEME_KEY);
+    return value === 'light' || value === 'dark' ? value : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function applyTheme(choice: ThemeChoice) {
+  const root = document.documentElement;
+  if (choice === 'system') delete root.dataset.theme;
+  else root.dataset.theme = choice;
+}
+
+/** Current theme choice, persisted per browser. */
+export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {
+  const [choice, setChoice] = useState<ThemeChoice>(readTheme);
+  useEffect(() => { applyTheme(choice); }, [choice]);
+  const update = useCallback((next: ThemeChoice) => {
+    try {
+      if (next === 'system') localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, next);
+    } catch { /* storage is optional */ }
+    setChoice(next);
+  }, []);
+  return [choice, update];
+}
+
+/** A boolean UI preference remembered per browser (sidebar collapsed and the like). */
+export function useStoredFlag(key: string, initial = false): [boolean, (value: boolean) => void] {
+  const [value, setValue] = useState<boolean>(() => {
+    try {
+      const stored = localStorage.getItem(key);
+      return stored === null ? initial : stored === '1';
+    } catch {
+      return initial;
+    }
+  });
+  const update = useCallback((next: boolean) => {
+    try { localStorage.setItem(key, next ? '1' : '0'); } catch { /* storage is optional */ }
+    setValue(next);
+  }, [key]);
+  return [value, update];
+}

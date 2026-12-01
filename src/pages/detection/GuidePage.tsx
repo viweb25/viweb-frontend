@@ -4,6 +4,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { listPrograms, type ProgramSummary } from '../../services/api/inspectionPrograms';
 import { listTrainingDatasets, type ProjectSummary } from '../../services/api/trainingDatasets';
 import { LabelExample } from '../../ui/LabelExample';
+import { PageHeader } from '../../ui/PageHeader';
 import { Icon, type IconName } from '../../ui/Icon';
 import { projectHref, type Step } from '../../ui/common';
 import { CreateProject } from '../Dashboard';
@@ -64,12 +65,8 @@ export function GuidePage() {
     : '/results';
 
   return <main className="page workspace-page">
-    <header className="page-head">
-      <div>
-        <h1>Getting started</h1>
-        <p>Turn your photos into a repeatable inspection.</p>
-      </div>
-    </header>
+    <PageHeader title="Getting started" breadcrumbs={[{ label: 'Help' }, { label: 'Getting started' }]}
+      description="Turn your photos into a repeatable inspection." />
 
     <ol className="gs-flow" aria-label="How it works">
       {FLOW.map((item, index) => {

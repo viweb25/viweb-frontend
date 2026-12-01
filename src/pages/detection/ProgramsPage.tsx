@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { createProgram, listPrograms, type ProgramSummary } from '../../services/api/inspectionPrograms';
 import { listTrainingDatasets, type ProjectSummary } from '../../services/api/trainingDatasets';
+import { EmptyState } from '../../ui/EmptyState';
+import { PageHeader } from '../../ui/PageHeader';
 import { Icon } from '../../ui/Icon';
 import { ErrorBox, Loading, Modal, errorText, timeAgo } from '../../ui/common';
 
@@ -32,14 +34,9 @@ export function ProgramsPage() {
       name?.toLowerCase().includes(query.trim().toLowerCase())),
   );
   return <main className="page workspace-page">
-    <header className="page-head">
-      <div>
-        <span className="eyebrow"><Icon name="layers" /> Object detection</span>
-        <h1 style={{ marginTop: '.3rem' }}>Inspection programs</h1>
-        <p>Choose where the model should look and which labels it should find. Publish a program when it is ready to use.</p>
-      </div>
-      {canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New program</button>}
-    </header>
+    <PageHeader title="Inspection programs" breadcrumbs={[{ label: 'Inspection' }, { label: 'Inspection programs' }]}
+      description="Choose where the model should look and which labels it should find. Publish a program when it is ready to use."
+      actions={canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New program</button>} />
 
     <ol className="flow-steps how-programs" aria-label="How a program works">
       {([['camera', 'Reference photo', 'Use the same camera view'],
@@ -53,12 +50,9 @@ export function ProgramsPage() {
 
     {error && <ErrorBox message={error} onRetry={() => setAttempt(value => value + 1)} />}
     {!programs && !error && <Loading label="Loading programs…" />}
-    {programs && programs.length === 0 && <div className="empty">
-      <span className="bubble"><Icon name="layers" /></span>
-      <h2>No inspection programs yet</h2>
-      <p className="muted">Train a model in a project first. Then create a program to check boards with it.</p>
-      {canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New program</button>}
-    </div>}
+    {programs && programs.length === 0 && <EmptyState icon="layers" title="No inspection programs yet"
+      description="Train a model in a project first. Then create a program to check boards with it."
+      actions={canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New program</button>} />}
     {programs && programs.length > 0 && <>
       <div className="card workspace-panel">
         <div className="row">
@@ -75,9 +69,8 @@ export function ProgramsPage() {
       </div>
       {visible?.length ? <div className="projects">
         {visible.map(program => <ProgramCard key={program.id} program={program} />)}
-      </div> : <div className="empty"><h2>No programs match your filters</h2>
-        <button type="button" className="btn ghost" onClick={() => { setQuery(''); setStatus('all'); }}>Clear filters</button>
-      </div>}
+      </div> : <EmptyState compact title="No programs match your filters"
+        actions={<button type="button" className="btn ghost" onClick={() => { setQuery(''); setStatus('all'); }}>Clear filters</button>} />}
     </>}
 
     {creating && <CreateProgram orgId={orgId} onClose={() => setCreating(false)} />}

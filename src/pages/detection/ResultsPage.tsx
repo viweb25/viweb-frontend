@@ -5,6 +5,8 @@ import {
   listResultPrograms, listRuns, openRun, resultsCsvUrl, reviewRun, runImageUrl, sendRunToDataset,
   type Decision, type InspectionRun, type ResultProgram, type ReviewStatus, type RunCursor,
 } from '../../services/api/inspectionPrograms';
+import { EmptyState } from '../../ui/EmptyState';
+import { PageHeader } from '../../ui/PageHeader';
 import { Icon } from '../../ui/Icon';
 import { ErrorBox, Loading, errorText, projectHref, timeAgo, useToast } from '../../ui/common';
 import { BoardOverlay, DECISION_INFO, DecisionBadge, REVIEW_LABEL, ZoneResultTable } from './inspectionUi';
@@ -106,13 +108,8 @@ export function ResultsPage({ runId }: { runId?: string }) {
   }
 
   return <main className="page workspace-page">
-    <header className="page-head">
-      <div>
-        <span className="eyebrow"><Icon name="flag" /> Object detection</span>
-        <h1 style={{ marginTop: '.3rem' }}>Results and review</h1>
-        <p>Every inspected board, with its photo. Check the unsure ones and send mistakes back to the project to retrain.</p>
-      </div>
-    </header>
+    <PageHeader title="Results and review" breadcrumbs={[{ label: 'Inspection' }, { label: 'Results and review' }]}
+      description="Every inspected board, with its photo. Check the unsure ones and send mistakes back to the project to retrain." />
 
     <section className="card review-filters" aria-label="Result filters">
       <div className="row">
@@ -154,11 +151,9 @@ export function ResultsPage({ runId }: { runId?: string }) {
     {programError && <ErrorBox message={programError} onRetry={() => setVersion(value => value + 1)} />}
     {error && <ErrorBox message={error} onRetry={() => setVersion(value => value + 1)} />}
     {!runs && !error && !invalidDates && <Loading label="Loading results…" />}
-    {visibleRuns?.length === 0 && !currentRun && <div className="empty">
-      <span className="bubble"><Icon name="flag" /></span>
-      <h2>{pages.length ? 'No results on this page' : view === 'review' && !programId && !fromDay && !untilDay ? 'Nothing waiting for review' : 'No matching results'}</h2>
-      <p className="muted">{pages.length ? 'Go back to see newer results.' : 'Try a different view or date range.'}</p>
-    </div>}
+    {visibleRuns?.length === 0 && !currentRun && <EmptyState icon="flag"
+      title={pages.length ? 'No results on this page' : view === 'review' && !programId && !fromDay && !untilDay ? 'Nothing waiting for review' : 'No matching results'}
+      description={pages.length ? 'Go back to see newer results.' : 'Try a different view or date range.'} />}
 
     {(Boolean(visibleRuns?.length) || currentRun) && <div className={`results-layout${currentRun ? ' with-detail' : ''}`}>
       <ul className="run-list">{visibleRuns?.map(run => <li key={run.id}>
