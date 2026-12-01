@@ -9,6 +9,7 @@ import { Inspect } from './pages/Inspect';
 import { ProjectStudio } from './pages/ProjectStudio';
 import { Team } from './pages/Team';
 import { TeachPage } from './pages/teach/TeachPage';
+import { RoiStudioPage } from './pages/roi/RoiStudioPage';
 import { AppShell, ModulePage } from './pages/detection/AppShell';
 import { OperatorPage } from './pages/detection/OperatorPage';
 import { GuidePage } from './pages/detection/GuidePage';
@@ -20,7 +21,7 @@ import { initials, useRoute, type ShellPage } from './ui/common';
 
 const TITLES: Record<ShellPage, string> = {
   home: 'Home', projects: 'Projects', guide: 'Getting started', programs: 'Inspection programs', program: 'Inspection program',
-  results: 'Results and review', operator: 'Run inspection', inspect: 'Quick check', teach: 'Teach from one photo', team: 'Workspace', module: 'Module',
+  results: 'Results and review', operator: 'Run inspection', inspect: 'Quick check', teach: 'Teach from one photo', roi: 'ROI Studio', team: 'Workspace', module: 'Module',
 };
 
 export function App() {
@@ -73,6 +74,7 @@ export function App() {
     {route.page === 'operator' && <OperatorPage key={org.org_id} programId={route.program} />}
     {route.page === 'results' && <ResultsPage key={org.org_id} runId={route.run} />}
     {route.page === 'inspect' && <Inspect key={org.org_id} />}
+    {route.page === 'roi' && <RoiStudioPage key={`${org.org_id}/${route.dataset ?? 'list'}`} orgId={org.org_id} datasetId={route.dataset} />}
     {route.page === 'teach' && <TeachPage key={`${org.org_id}/${route.dataset ?? 'new'}`} orgId={org.org_id} datasetId={route.dataset} />}
     {route.page === 'team' && <Team key={org.org_id} />}
     {route.page === 'module' && <ModulePage moduleKey={route.key} />}
