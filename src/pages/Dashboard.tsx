@@ -6,6 +6,9 @@ import {
   deleteTrainingDataset, listTrainingDatasets, saveTrainingDataset, type ProjectSummary,
 } from '../services/api/trainingDatasets';
 import { LABEL_EXAMPLE } from '../ui/inspectionExample';
+import { EmptyState } from '../ui/EmptyState';
+import { PageHeader } from '../ui/PageHeader';
+import { SkeletonCards } from '../ui/Skeleton';
 import { Icon } from '../ui/Icon';
 import {
   ErrorBox, Modal, classColor, errorText, projectHref, timeAgo, useToast, type Step,
@@ -74,10 +77,9 @@ export function Dashboard() {
   const current = projects?.find(project => project.latest_status === 'queued' || project.latest_status === 'running') ?? projects?.[0];
 
   return <main className="page workspace-page">
-    <header className="page-head">
-      <div><h1>Projects</h1><p>Prepare photos, train models, and pick up where you left off.</p></div>
-      {canEdit && <button type="button" className="btn dark" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>}
-    </header>
+    <PageHeader title="Projects" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Projects' }]}
+      description="Prepare photos, train models, and pick up where you left off."
+      actions={canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>} />
 
     {projects && <dl className="project-kpis">
       <div><Icon name="grid" /><dt>Projects</dt><dd>{totals.projects}</dd></div>
@@ -118,14 +120,11 @@ export function Dashboard() {
       </div>
 
       {error && <ErrorBox message={error} onRetry={() => setAttempt(value => value + 1)} />}
-      {!projects && !error && <div className="projects">{[0, 1, 2].map(index => <div key={index} className="skeleton" style={{ height: 220 }} />)}</div>}
-      {projects && projects.length === 0 && <div className="empty">
-        <span className="bubble"><Icon name="layers" /></span>
-        <h2>Train your first model</h2>
-        <p className="muted" style={{ maxWidth: '46ch' }}>Start with your own photos and label what the model should learn to find.</p>
-        {canEdit ? <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> Train a model</button>
-          : <p className="muted">You have view-only access in this workspace.</p>}
-      </div>}
+      {!projects && !error && <SkeletonCards count={3} height={200} label="Loading projects…" />}
+      {projects && projects.length === 0 && <EmptyState icon="layers" title="Train your first model"
+        description="Start with your own photos and label what the model should learn to find."
+        actions={canEdit ? <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> Train a model</button>
+          : <p className="muted">You have view-only access in this workspace.</p>} />}
       {projects && projects.length > 0 && <div className={`projects project-library ${layout}`}>
         {visible.map(project => <ProjectCard key={project.id} orgId={orgId} project={project}
           onDelete={canEdit ? () => setDeleting(project) : undefined} />)}

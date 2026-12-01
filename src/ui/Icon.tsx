@@ -50,6 +50,12 @@ const paths = {
   help: 'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6m0 3.5h.01',
   lightbulb: 'M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z',
   wand: 'M4 20 15 9m-2-2 2-2 4 4-2 2M17 3v2m4 4h-2M19 5l1-1',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  sidebar: 'M4 4h16v16H4zM9 4v16',
+  sun: 'M12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-14v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
+  monitor: 'M3 4h18v12H3zM8 20h8m-4-4v4',
+  selector: 'M8 9l4-4 4 4M8 15l4 4 4-4',
 } as const;
 
 export type IconName = keyof typeof paths;

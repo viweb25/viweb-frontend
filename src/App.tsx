@@ -16,7 +16,9 @@ import { GuidePage } from './pages/detection/GuidePage';
 import { ProgramEditor } from './pages/detection/ProgramEditor';
 import { ProgramsPage } from './pages/detection/ProgramsPage';
 import { ResultsPage } from './pages/detection/ResultsPage';
-import { Icon, Logo } from './ui/Icon';
+import { EmptyState } from './ui/EmptyState';
+import { Icon, Logo, type IconName } from './ui/Icon';
+import { useTheme, type ThemeChoice } from './ui/theme';
 import { initials, useRoute, type ShellPage } from './ui/common';
 
 const TITLES: Record<ShellPage, string> = {
@@ -42,11 +44,8 @@ export function App() {
   if (!org) return <>
     <Topbar />
     <main className="page narrow">
-      <div className="empty">
-        <span className="bubble"><Icon name="building" /></span>
-        <h2>You are not part of a workspace yet</h2>
-        <p className="muted">Ask a workspace owner to add you, or sign up again to create your own workspace.</p>
-      </div>
+      <EmptyState icon="building" title="You are not part of a workspace yet"
+        description="Ask a workspace owner to add you, or sign up again to create your own workspace." />
     </main>
   </>;
 
@@ -54,11 +53,10 @@ export function App() {
     if (route.org !== org.org_id && !organisations.some(item => item.org_id === route.org)) {
       return <>
         <Topbar />
-        <main className="page narrow"><div className="empty">
-          <span className="bubble"><Icon name="lock" /></span>
-          <h2>This project is not in your workspaces</h2>
-          <a className="btn" href="/projects">Back to projects</a>
-        </div></main>
+        <main className="page narrow">
+          <EmptyState icon="lock" title="This project is not in your workspaces"
+            actions={<a className="btn" href="/projects">Back to projects</a>} />
+        </main>
       </>;
     }
     if (route.org !== org.org_id) return null;
@@ -81,9 +79,21 @@ export function App() {
   </AppShell>;
 }
 
-export function Topbar({ children, right, compact }: { children?: ReactNode; right?: ReactNode; compact?: boolean }) {
+export function Topbar({ children, right, compact, onMenu, menuOpen, menuControls }: {
+  children?: ReactNode;
+  right?: ReactNode;
+  compact?: boolean;
+  /** Shows a menu button (narrow screens) that opens the navigation drawer. */
+  onMenu?: () => void;
+  menuOpen?: boolean;
+  menuControls?: string;
+}) {
   return <header className={`topbar${compact ? ' compact' : ''}`}>
     <div className="topbar-inner">
+      {onMenu && <button type="button" className="icon-btn topbar-menu" onClick={onMenu}
+        aria-label="Open navigation" aria-expanded={menuOpen ?? false} aria-controls={menuControls}>
+        <Icon name="menu" />
+      </button>}
       <a className="brand" href="/" aria-label="Vision Studio home"><Logo /> <span className="brand-text">Vision Studio</span></a>
       {children}
       <span className="spacer" />
@@ -93,9 +103,16 @@ export function Topbar({ children, right, compact }: { children?: ReactNode; rig
   </header>;
 }
 
+const THEMES: { value: ThemeChoice; label: string; icon: IconName }[] = [
+  { value: 'light', label: 'Light', icon: 'sun' },
+  { value: 'dark', label: 'Dark', icon: 'moon' },
+  { value: 'system', label: 'System', icon: 'monitor' },
+];
+
 function UserMenu() {
   const { user, logout } = useSession();
   const { org, organisations, select } = useWorkspace();
+  const [theme, setTheme] = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const ref = useRef<HTMLDetailsElement>(null);
@@ -105,16 +122,24 @@ function UserMenu() {
     const close = (event: MouseEvent) => {
       if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false;
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && ref.current?.open) {
+        ref.current.open = false;
+        ref.current.querySelector('summary')?.focus();
+      }
+    };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
   }, []);
 
-  return <details className="menu" ref={ref}>
+  return <details className="menu user-menu" ref={ref}>
     <summary aria-label="Account menu">
       <span className="avatar">{initials(name)}</span>
-      <span className="small" style={{ maxWidth: '16ch', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>
-        {org?.name}
-      </span>
+      <span className="user-menu-name">{user.display_name || org?.name || 'Account'}</span>
       <Icon name="chevronDown" />
     </summary>
     <div className="menu-panel">
@@ -133,6 +158,14 @@ function UserMenu() {
           {item.org_id === org?.org_id && <Icon name="check" />}
         </button>)}
       </>}
+      <div className="label" id="theme-label">Theme</div>
+      <div className="theme-switch" role="group" aria-labelledby="theme-label">
+        {THEMES.map(item => <button type="button" key={item.value} aria-pressed={theme === item.value}
+          onClick={() => setTheme(item.value)}>
+          <Icon name={item.icon} />{item.label}
+        </button>)}
+      </div>
+      <div className="menu-sep" />
       <a href="/team" onClick={() => { if (ref.current) ref.current.open = false; }}><Icon name="team" /> Workspace and team</a>
       <button type="button" disabled={busy} onClick={async () => {
         setBusy(true);
