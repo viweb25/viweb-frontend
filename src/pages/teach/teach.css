@@ -24,7 +24,7 @@
 .teach-drop { display: grid; place-items: center; gap: .5rem; min-height: 280px; border-radius: var(--radius); background: var(--tint); color: var(--ink-3); }
 
 /* Photo with boxes */
-.mark-canvas { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--ink); }
+.mark-canvas { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--canvas); }
 .mc-surface { position: relative; touch-action: none; user-select: none; }
 .mark-canvas.drawing .mc-surface { cursor: crosshair; }
 .mc-surface > img { display: block; width: 100%; height: auto; }
@@ -34,7 +34,7 @@
 .mc-box.object, .mc-box.found { border-color: var(--object); background: rgb(37 99 235 / 10%); }
 .mc-box.defect { border-color: var(--area); border-width: 3px; box-shadow: 0 0 0 2px rgb(255 255 255 / 70%); }
 .mc-tag { position: absolute; left: -2px; top: -1.45rem; padding: .1rem .4rem; border-radius: 4px; font-size: .72rem; font-weight: 700;
-  color: var(--white); white-space: nowrap; background: var(--object); }
+  color: #fff; white-space: nowrap; background: var(--object); }
 .mc-box.area .mc-tag, .mc-box.defect .mc-tag { background: var(--area); }
 .mc-remove { position: absolute; right: -10px; top: -10px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
   border: 0; border-radius: 50%; background: var(--ink); color: var(--white); cursor: pointer; pointer-events: auto; }
@@ -48,8 +48,8 @@
 .tool-option strong { display: flex; align-items: center; gap: .5rem; }
 .tool-option small { color: var(--ink-3); line-height: 1.4; }
 .tool-option .count { font-size: .8rem; color: var(--ink-2); }
-.tool-option.area.on { border-color: var(--area); background: #fef2f2; }
-.tool-option.object.on { border-color: var(--object); background: #eff6ff; }
+.tool-option.area.on { border-color: var(--area); background: var(--bad-softer); }
+.tool-option.object.on { border-color: var(--object); background: var(--accent-soft); }
 .tool-option:has(input:focus-visible) { outline: 3px solid var(--orange-300); outline-offset: 2px; }
 .swatch.area { background: var(--area); }
 .swatch.object { background: var(--object); }
@@ -75,7 +75,7 @@
 .mc-box.object .mc-tag, .mc-box.found .mc-tag { background: var(--tag, var(--object)); color: var(--ink); }
 .mc-box.found { border-color: var(--tag, var(--object)); }
 .mc-box.unnamed { border-color: rgb(255 255 255 / 85%); border-style: dashed; box-shadow: 0 0 0 1px rgb(17 17 17 / 55%); }
-.mc-box.unnamed .mc-tag { background: rgb(17 17 17 / 75%); color: var(--white); }
+.mc-box.unnamed .mc-tag { background: rgb(17 17 17 / 75%); color: #fff; }
 .mc-box.selected { outline: 3px solid var(--orange-400); outline-offset: 2px; z-index: 2; }
 .name-part { display: grid; gap: .75rem; padding: 1.15rem; border: 2px solid var(--orange-400); }
 .name-part h2 { margin: 0; font-size: 1.05rem; }
