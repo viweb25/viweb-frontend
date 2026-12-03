@@ -60,7 +60,7 @@ export function useRoute() {
 
 /* ---------- Class colors (data colors for boxes) ---------- */
 
-const CLASS_COLORS = ['#fb923c', '#60a5fa', '#4ade80', '#f472b6', '#c084fc', '#22d3ee', '#facc15', '#f87171', '#818cf8', '#a3e635'];
+const CLASS_COLORS = ['#fb923c', '#60a5fa', '#4ade80', '#f472b6', '#2dd4bf', '#22d3ee', '#facc15', '#f87171', '#d6d3d1', '#a3e635'];
 
 export function classColor(index: number) {
   return CLASS_COLORS[((index % CLASS_COLORS.length) + CLASS_COLORS.length) % CLASS_COLORS.length];

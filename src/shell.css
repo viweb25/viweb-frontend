@@ -54,7 +54,7 @@
 .sidebar {
   position: sticky; top: var(--topbar-h); align-self: start; height: calc(100vh - var(--topbar-h));
   display: flex; flex-direction: column; gap: .25rem; padding: .6rem .5rem .5rem;
-  background: var(--surface); border-right: 1px solid var(--border); z-index: 20;
+  background: var(--sidebar-bg); border-right: 1px solid var(--border); z-index: 20;
 }
 .side-top { display: flex; align-items: center; gap: .25rem; }
 .side-top > :first-child { flex: 1; min-width: 0; }
@@ -68,7 +68,7 @@
   border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); font: inherit; font-size: .88rem; font-weight: 550;
   text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap;
 }
-.side-link:hover { background: var(--surface-hover); color: var(--text); }
+.side-link:hover { background: var(--secondary-soft-2); color: var(--text); }
 .side-link[aria-current=page] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
 .side-link[aria-current=page]::before { content: ""; position: absolute; left: -.5rem; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .side-icon { position: relative; display: grid; place-items: center; width: 20px; height: 20px; flex: none; color: var(--text-muted); }

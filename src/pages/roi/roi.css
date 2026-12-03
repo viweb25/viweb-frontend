@@ -1,5 +1,5 @@
 /* ROI Studio */
-.roi-page { --rule-present: #2563eb; --rule-count: #7c3aed; --rule-defect: #dc2626; --ignore: #6b7280;
+.roi-page { --rule-present: #2563eb; --rule-count: #ea580c; --rule-defect: #dc2626; --ignore: #6b7280;
   --st-pass: #16a34a; --st-fail: #dc2626; --st-error: #d97706; }
 .roi-page.wide { max-width: none; }
 .roi-page .page-head { align-items: flex-end; }
@@ -69,7 +69,7 @@
 .roi-svg { position: absolute; inset: 0; overflow: visible; }
 .roi-shape { fill: rgb(255 255 255 / 6%); stroke-width: calc(var(--px) * 2.5); vector-effect: none; }
 .roi-shape.rule-present { stroke: var(--rule-present); fill: rgb(37 99 235 / 8%); }
-.roi-shape.rule-count { stroke: var(--rule-count); fill: rgb(124 58 237 / 8%); }
+.roi-shape.rule-count { stroke: var(--rule-count); fill: rgb(234 88 12 / 8%); }
 .roi-shape.rule-defect, .roi-shape.rule-none { stroke: var(--rule-defect); fill: rgb(220 38 38 / 6%); }
 .roi-shape.ignore { stroke: var(--ignore); stroke-dasharray: calc(var(--px) * 6) calc(var(--px) * 4); fill: rgb(107 114 128 / 22%); }
 .roi-shape.candidate { stroke: #fff; stroke-dasharray: calc(var(--px) * 5) calc(var(--px) * 4); fill: rgb(17 17 17 / 10%); }
