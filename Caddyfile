@@ -25,7 +25,7 @@
 		}
 		import backend_gateway
 	}
-	@workspace_and_inspection path /api/v1/organisations/* /api/v1/demo/inspect /api/v1/demo/detect /api/v1/demo/detection-model
+	@workspace_and_inspection path /api/v1/organisations/* /api/v1/demo/inspect /api/v1/demo/detect /api/v1/demo/analyze /api/v1/demo/detection-model
 	@save_dataset {
 		method PUT
 		path_regexp ^/api/v1/organisations/[^/]+/training-datasets/[^/]+/?$
@@ -48,7 +48,7 @@
 	@unsupported path /api /api/* /health /health/*
 	handle @unsupported {
 		header Content-Type application/json
-		respond `{"error":{"code":"not_available","message":"This feature is unavailable on staging"}}` 404
+		respond `{"error":{"code":"not_available","message":"This feature is not available."}}` 404
 	}
 	handle {
 		root * /srv
