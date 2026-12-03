@@ -38,6 +38,8 @@ export function inspectDefects(orgId: string, datasetId: string, image: Blob, se
   });
 }
 
+const SUGGEST_TIMEOUT_MS = 200_000;
+
 /** A part found by "Find parts automatically". Same `group` = looks alike. */
 export type PartSuggestion = {
   x1: number; y1: number; x2: number; y2: number;
@@ -53,12 +55,27 @@ export type PartSuggestion = {
  * Box every part on a project photo. With `names` the parts matching a name are also
  * found by name and come back labelled (about 30 s on a server without a GPU).
  */
-export function suggestParts(orgId: string, datasetId: string, photoId: string, names: string[] = [], signal?: AbortSignal) {
+export async function suggestParts(orgId: string, datasetId: string, photoId: string, names: string[] = [], signal?: AbortSignal) {
   const query = new URLSearchParams();
   for (const name of names) query.append('names', name);
   const search = names.length ? `?${query}` : '';
-  return request<{ parts: PartSuggestion[]; groups: number; named?: boolean }>(
-    `/api/v1/organisations/${orgId}/training-datasets/${datasetId}/photos/${photoId}/part-suggestions${search}`,
-    { method: 'POST', signal },
-  );
+  // The server gives inference up to 180 s; stop waiting a little after that.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, SUGGEST_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener('abort', cancel);
+  try {
+    return await request<{ parts: PartSuggestion[]; groups: number; named?: boolean }>(
+      `/api/v1/organisations/${orgId}/training-datasets/${datasetId}/photos/${photoId}/part-suggestions${search}`,
+      { method: 'POST', signal: controller.signal },
+    );
+  } catch (cause) {
+    if (timedOut) throw new Error('Finding parts took too long. Try again, or draw boxes by hand.');
+    throw cause;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
 }
