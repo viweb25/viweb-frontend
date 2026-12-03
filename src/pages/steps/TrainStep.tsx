@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  cancelTrainingJob, checkpointUrl, loadTrainingJob, startTrainingJob, type DetectionEngine, type TrainingJob, type TrainingOptions,
+  ENGINE_NAMES, cancelTrainingJob, checkpointUrl, jobEngine, loadTrainingJob, startTrainingJob, type DetectionEngine, type TrainingJob, type TrainingOptions,
 } from '../../services/api/trainingDatasets';
 import { Icon, type IconName } from '../../ui/Icon';
 import {
@@ -180,7 +180,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
           <div className="row"><h2 className="spacer">Run summary</h2>
             <span className="chip plain">{customized ? 'Custom settings' : 'Preset settings'}</span></div>
           <dl className="workspace-list">
-            <div><dt>Architecture</dt><dd>{engine === 'rtdetr' ? 'RT-DETR R18' : 'YOLO 11'}</dd></div>
+            <div><dt>Architecture</dt><dd>{ENGINE_NAMES[engine]}</dd></div>
             <div><dt>Reviewed photos</dt><dd>{project.reviewed} of {project.photos.length}</dd></div>
             <div><dt>Labels</dt><dd>{project.labels.length}</dd></div>
             {mode === 'one_shot' ? <div><dt>Generated samples</dt>
@@ -325,7 +325,7 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
       </dl>
       <div className="table-wrap"><table className="data"><tbody>
         <tr><th scope="row">Version</th><td>{job.version_name || '—'}</td></tr>
-        <tr><th scope="row">Architecture</th><td>{job.engine === 'rtdetr' ? 'RT-DETR R18' : 'YOLO 11'}</td></tr>
+        <tr><th scope="row">Architecture</th><td>{ENGINE_NAMES[jobEngine(job)]}</td></tr>
         <tr><th scope="row">Started</th><td>{new Date(job.created_at).toLocaleString()}</td></tr>
         {job.finished_at && <tr><th scope="row">Finished</th><td>{new Date(job.finished_at).toLocaleString()}</td></tr>}
         <tr><th scope="row">Photo set version</th><td>{job.dataset_revision}</td></tr>

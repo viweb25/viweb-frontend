@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { analyzeImage } from '../services/api/inspection';
 import { makeJpeg } from '../inspectionImage';
-import { previewTrainedModel, type ModelCheck, type TrainingJob } from '../services/api/trainingDatasets';
+import { ENGINE_NAMES, jobEngine, previewTrainedModel, type ModelCheck, type TrainingJob } from '../services/api/trainingDatasets';
 import { Icon } from '../ui/Icon';
 import { ErrorBox, QUALITY, UNREADABLE_IMAGE_MESSAGE, colorFor, errorText, kindVerdict, percent, qualityBand, timeAgo, useObjectUrl } from '../ui/common';
 
@@ -24,7 +24,7 @@ export function VersionList({ models, selected, onSelect }: {
           <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {versionName(model, models)}{index === 0 && <span className="chip" style={{ marginLeft: '.4rem' }}>Latest</span>}
           </strong>
-          <small>{model.engine === 'rtdetr' ? 'RT-DETR R18' : 'YOLO 11'} · {timeAgo(model.finished_at ?? model.created_at)}</small>
+          <small>{ENGINE_NAMES[jobEngine(model)]} · {timeAgo(model.finished_at ?? model.created_at)}</small>
         </span>
         <span className="score" title="Test score">{score === undefined ? '' : QUALITY[qualityBand(score)]}</span>
       </button>;
@@ -372,7 +372,7 @@ export function ScoreTable({ models }: { models: TrainingJob[] }) {
       const score = value('mAP50-95');
       return <tr key={model.id}>
         <td><strong>{versionName(model, models)}</strong></td>
-        <td>{model.engine === 'rtdetr' ? 'RT-DETR R18' : 'YOLO 11'}</td>
+        <td>{ENGINE_NAMES[jobEngine(model)]}</td>
         {hasLoss && <><td>{model.evaluation?.validation_loss?.toFixed(3) ?? '—'}</td><td>{model.evaluation?.test_loss?.toFixed(3) ?? '—'}</td></>}
         {hasMap && <><td>{percent(value('precision'), 1)}</td><td>{percent(value('recall'), 1)}</td>
           <td>{percent(value('mAP50'), 1)}</td><td>{percent(score, 1)}</td></>}
