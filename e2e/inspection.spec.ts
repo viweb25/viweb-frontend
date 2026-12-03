@@ -68,6 +68,29 @@ test('the hosted gateways serve workspace requests and protect private endpoints
   expect(oversized.status()).toBe(413);
 });
 
+test('the Quick check detection demo runs through the production gateway', async ({ page }) => {
+  const cspViolations: string[] = [];
+  page.on('console', message => {
+    if (message.text().includes('Content Security Policy')) cspViolations.push(message.text());
+  });
+  const home = await page.request.get('/');
+  expect(home.headers()['content-security-policy']).toContain("default-src 'self'");
+  expect(home.headers()['permissions-policy']).toContain('camera=(self)');
+
+  await signIn(page, owner);
+  await page.goto('/inspect');
+  await expect(page.getByRole('button', { name: 'Detection demo' })).toHaveAttribute('aria-pressed', 'true');
+  const analyzed = page.waitForResponse(response => response.url().includes('/api/v1/demo/analyze'));
+  await page.getByRole('button', { name: 'Try sample photo' }).click();
+  expect((await analyzed).status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Found 1 person' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Photo being checked' })).toBeVisible();
+  await page.getByRole('button', { name: 'All objects' }).click();
+  await expect(page.getByRole('heading', { name: 'Found 2 objects' })).toBeVisible();
+  await expect(page.getByText('chair 81%')).toBeVisible();
+  expect(cspViolations).toEqual([]);
+});
+
 test('an owner can inspect a board and review it while other workspaces are isolated', async ({ page, browser, baseURL }) => {
   await signIn(page, owner);
   const navigation = page.getByRole('navigation', { name: 'Modules' });

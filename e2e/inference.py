@@ -13,6 +13,12 @@ DETECTIONS = [
     {"label": "Straight label", "confidence": 0.9, "x1": 0.2, "y1": 0.2, "x2": 0.4, "y2": 0.4},
     {"label": "Straight label", "confidence": 0.4, "x1": 0.6, "y1": 0.6, "x2": 0.8, "y2": 0.8},
 ]
+ANALYSIS = [
+    {"label": "person", "confidence": 0.92, "x1": 0.3, "y1": 0.1, "x2": 0.7, "y2": 0.95},
+    {"label": "chair", "confidence": 0.81, "x1": 0.05, "y1": 0.5, "x2": 0.3, "y2": 0.95},
+    {"label": "person", "confidence": 0.3, "x1": 0.75, "y1": 0.2, "x2": 0.9, "y2": 0.6},
+]
+ANALYZE = "/api/v1/demo/analyze"
 PROPOSALS = [
     {"score": 0.95, "group": 0, "inner": False, "x1": 0.1, "y1": 0.2, "x2": 0.2, "y2": 0.4},
     {"score": 0.90, "group": 0, "inner": False, "x1": 0.3, "y1": 0.2, "x2": 0.4, "y2": 0.4},
@@ -29,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlsplit(self.path)
-        if url.path not in {PREVIEW, "/api/v1/part-proposals"}:
+        if url.path not in {PREVIEW, ANALYZE, "/api/v1/part-proposals"}:
             self.send_error(404)
             return
         try:
@@ -49,6 +55,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/v1/part-proposals":
             self.respond({"parts": PROPOSALS, "groups": 2, "named": False})
+        elif url.path == ANALYZE:
+            boxes = [box for box in ANALYSIS if box["confidence"] >= confidence]
+            counts = {}
+            for box in boxes:
+                counts[box["label"]] = counts.get(box["label"], 0) + 1
+            self.respond({
+                "detections": boxes, "counts": counts, "model": "fixture-detector",
+                "detection_error": None,
+                "description": {"text": None, "model": None, "error": None},
+                "error": None,
+            })
         else:
             self.respond([box for box in DETECTIONS if box["confidence"] >= confidence])
 
