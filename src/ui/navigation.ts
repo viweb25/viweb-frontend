@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 const NAVIGATION = 'vision-studio:navigate';
-const appPath = /^\/(?:$|(?:projects|guide|programs|operator|results|inspect|teach|team|modules)(?:\/|$))/;
+const appPath = /^\/(?:$|(?:projects|guide|programs|operator|results|inspect|teach|roi|team|modules)(?:\/|$))/;
 const authPath = /^\/(?:login|signup|forgot|reset|invite)\/?$/;
 const accountToken = /^[A-Za-z0-9_-]{43}$/;
 
