@@ -5,7 +5,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { listCompletedJobs, type TrainingJob } from '../services/api/trainingDatasets';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { Icon, type IconName } from '../ui/Icon';
-import { ErrorBox, Loading, STEPS, projectHref, type Step } from '../ui/common';
+import { ErrorBox, Loading, STEPS, errorText, projectHref, type Step } from '../ui/common';
 import { MIN_PHOTOS_TO_TRAIN, useProject, type Project } from './project/useProject';
 import { DetectStep } from './steps/DetectStep';
 import { LabelStep } from './steps/LabelStep';
@@ -37,12 +37,16 @@ export function ProjectStudio({ orgId, datasetId, step }: { orgId: string; datas
   const { canEdit } = useWorkspace();
   const project = useProject(orgId, datasetId, canEdit);
   const [models, setModels] = useState<TrainingJob[] | null>(null);
+  const [modelsError, setModelsError] = useState('');
   const [modelsVersion, setModelsVersion] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    listCompletedJobs(orgId, datasetId, controller.signal).then(setModels).catch(() => {
-      if (!controller.signal.aborted) setModels([]);
+    setModelsError('');
+    listCompletedJobs(orgId, datasetId, controller.signal).then(setModels).catch(cause => {
+      if (controller.signal.aborted) return;
+      setModels(null);
+      setModelsError(errorText(cause, 'Could not load trained models.'));
     });
     return () => controller.abort();
   }, [orgId, datasetId, modelsVersion]);
@@ -87,8 +91,10 @@ export function ProjectStudio({ orgId, datasetId, step }: { orgId: string; datas
       {step === 'label' && <LabelStep project={project} orgId={orgId} datasetId={datasetId} models={models ?? []} />}
       {step === 'train' && <TrainStep project={project} orgId={orgId} datasetId={datasetId}
         onModelsChanged={() => setModelsVersion(value => value + 1)} />}
-      {step === 'test' && <TestStep project={project} orgId={orgId} datasetId={datasetId} models={models} />}
-      {step === 'use' && <UseStep project={project} orgId={orgId} datasetId={datasetId} models={models} />}
+      {modelsError && (step === 'test' || step === 'use') && <main className="page narrow">
+        <ErrorBox message={modelsError} onRetry={() => setModelsVersion(value => value + 1)} /></main>}
+      {step === 'test' && !modelsError && <TestStep project={project} orgId={orgId} datasetId={datasetId} models={models} />}
+      {step === 'use' && !modelsError && <UseStep project={project} orgId={orgId} datasetId={datasetId} models={models} />}
     </>}
   </>;
 }

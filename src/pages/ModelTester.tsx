@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { analyzeImage } from '../services/api/inspection';
 import { makeJpeg } from '../inspectionImage';
-import { previewTrainedModel, type ModelCheck, type TrainingJob } from '../services/api/trainingDatasets';
+import { ENGINE_NAMES, jobEngine, previewTrainedModel, type ModelCheck, type TrainingJob } from '../services/api/trainingDatasets';
 import { Icon } from '../ui/Icon';
-import { ErrorBox, QUALITY, colorFor, errorText, kindVerdict, percent, qualityBand, timeAgo, useObjectUrl } from '../ui/common';
+import { ErrorBox, QUALITY, UNREADABLE_IMAGE_MESSAGE, colorFor, errorText, kindVerdict, percent, qualityBand, timeAgo, useObjectUrl } from '../ui/common';
 
 export function versionName(model: TrainingJob, models: TrainingJob[]) {
   return model.version_name || `Version ${models.length - models.indexOf(model)}`;
@@ -24,7 +24,7 @@ export function VersionList({ models, selected, onSelect }: {
           <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {versionName(model, models)}{index === 0 && <span className="chip" style={{ marginLeft: '.4rem' }}>Latest</span>}
           </strong>
-          <small>Trained {timeAgo(model.finished_at ?? model.created_at)}</small>
+          <small>{ENGINE_NAMES[jobEngine(model)]} · {timeAgo(model.finished_at ?? model.created_at)}</small>
         </span>
         <span className="score" title="Test score">{score === undefined ? '' : QUALITY[qualityBand(score)]}</span>
       </button>;
@@ -97,7 +97,7 @@ function ImageTester({ labels, kindOf, views = [], check, demo = false }: {
       setPhoto(jpeg);
       if (!needsReference) await checkPhoto(jpeg);
     } catch (cause) {
-      setError(cause instanceof DOMException ? 'Could not open this image. Try a JPEG or PNG.' : errorText(cause, 'Could not open this image.'));
+      setError(cause instanceof DOMException ? UNREADABLE_IMAGE_MESSAGE : errorText(cause, 'Could not open this image.'));
     } finally {
       setBusy(false);
     }
@@ -249,9 +249,10 @@ function ImageTester({ labels, kindOf, views = [], check, demo = false }: {
 
 export type CameraStatus = 'off' | 'starting' | 'ready' | 'error';
 
-export function CameraCapture({ busy, onCapture, demo, onStatus }: {
+export function CameraCapture({ busy, onCapture, demo, onStatus, captureLabel = 'Capture and check' }: {
   busy: boolean; onCapture: (image: Blob) => void; demo: boolean;
   onStatus?: (status: CameraStatus) => void;
+  captureLabel?: string;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -339,13 +340,13 @@ export function CameraCapture({ busy, onCapture, demo, onStatus }: {
       {!stream && <div className="stage-empty">
         <Icon name="camera" />
         <strong>Live camera</strong>
-        <span className="small">{demo ? 'Capture a frame with people or objects in view.' : 'Point the camera at a part, then capture a frame to check it.'}</span>
+        <span className="small">{demo ? 'Capture a frame with people or objects in view.' : 'Put the whole part in view before capturing.'}</span>
         <button type="button" className="btn" disabled={starting || busy} onClick={() => void start()}><Icon name="play" /> {starting ? 'Starting…' : 'Start camera'}</button>
       </div>}
     </div>
     {error && <ErrorBox message={error} />}
     {stream && <div className="row">
-      <button type="button" className="btn" disabled={busy} onClick={() => void capture()}><Icon name="camera" /> {busy ? 'Checking…' : 'Capture and check'}</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => void capture()}><Icon name="camera" /> {busy ? 'Processing…' : captureLabel}</button>
       {devices.length > 1 && <select className="input" style={{ width: 'auto' }} aria-label="Camera" disabled={busy} value={deviceId}
         onChange={event => { setDeviceId(event.target.value); void start(event.target.value); }}>
         <option value="">Default camera</option>
@@ -359,16 +360,22 @@ export function CameraCapture({ busy, onCapture, demo, onStatus }: {
 
 export function ScoreTable({ models }: { models: TrainingJob[] }) {
   if (!models.some(model => model.evaluation)) return null;
+  const hasLoss = models.some(model => model.evaluation?.validation_loss !== undefined);
+  const hasMap = models.some(model => model.evaluation?.['metrics/mAP50-95(B)'] !== undefined);
   return <div className="table-wrap"><table className="data">
-    <thead><tr><th>Version</th><th>Quality</th><th>Right when it finds</th><th>Finds what is there</th><th>Easy score</th><th>Overall score</th></tr></thead>
+    <thead><tr><th>Version</th><th>Detector</th>
+      {hasLoss && <><th>Validation loss</th><th>Test loss</th></>}
+      {hasMap && <><th>Precision</th><th>Recall</th><th>mAP50</th><th>mAP50–95</th></>}
+    </tr></thead>
     <tbody>{models.map(model => {
       const value = (key: string) => model.evaluation?.[`metrics/${key}(B)`];
       const score = value('mAP50-95');
       return <tr key={model.id}>
         <td><strong>{versionName(model, models)}</strong></td>
-        <td>{score === undefined ? '—' : QUALITY[qualityBand(score)]}</td>
-        <td>{percent(value('precision'), 1)}</td><td>{percent(value('recall'), 1)}</td>
-        <td>{percent(value('mAP50'), 1)}</td><td>{percent(score, 1)}</td>
+        <td>{ENGINE_NAMES[jobEngine(model)]}</td>
+        {hasLoss && <><td>{model.evaluation?.validation_loss?.toFixed(3) ?? '—'}</td><td>{model.evaluation?.test_loss?.toFixed(3) ?? '—'}</td></>}
+        {hasMap && <><td>{percent(value('precision'), 1)}</td><td>{percent(value('recall'), 1)}</td>
+          <td>{percent(value('mAP50'), 1)}</td><td>{percent(score, 1)}</td></>}
       </tr>;
     })}</tbody>
   </table></div>;

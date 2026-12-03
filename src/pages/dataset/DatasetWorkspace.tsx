@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import { Icon } from '../../ui/Icon';
 import { Modal, colorFor, projectHref } from '../../ui/common';
 import { MAX_PHOTOS, MIN_PHOTOS_TO_TRAIN, type Photo, type Project } from '../project/useProject';
+import { CaptureDetailsSummary } from './CaptureDetails';
 import { GridView, ListView } from './DatasetViews';
 import { TABS, datasetStats, matches, photoState, plural, type DatasetStats, type Filter, type Tab } from './model';
 import { PreviewModal } from './PreviewModal';
@@ -232,6 +233,8 @@ export function DatasetWorkspace({ project, orgId, datasetId }: { project: Proje
       <a className="btn ghost small" href={projectHref(orgId, datasetId, 'detect')}>Set up</a></div>}
 
     {photos.length > 0 && <Stats stats={stats} labels={labels} />}
+    <CaptureDetailsSummary value={project.captureContext} canEdit={project.canEdit}
+      editHref={projectHref(orgId, datasetId, 'detect')} />
 
     <UploadPanel project={project} onSelectBlurry={names => {
       const ids = photos.filter(photo => photo.blurry && names.includes(photo.filename)).map(photo => photo.id);

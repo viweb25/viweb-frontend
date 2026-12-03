@@ -7,6 +7,7 @@ import { KindBadge } from '../../ui/KindBadge';
 import { LabelExample } from '../../ui/LabelExample';
 import { ErrorBox, classColor, errorText, projectHref } from '../../ui/common';
 import { LABEL_EXAMPLE } from '../../ui/inspectionExample';
+import { CaptureDetailsForm } from '../dataset/CaptureDetails';
 import type { Project } from '../project/useProject';
 import { ClassesModal } from './label/ClassesModal';
 
@@ -59,6 +60,7 @@ export function DetectStep({ project, orgId, datasetId }: { project: Project; or
               placeholder={LABEL_EXAMPLE.instruction} onChange={event => project.setNote(event.target.value)} />
           </label>
         </section>
+        <CaptureDetailsForm value={project.captureContext} disabled={!project.canEdit || continuing} onChange={project.setCaptureField} />
         <section className="card workspace-panel">
           <div className="row">
             <h2 className="spacer">Labels to teach</h2>

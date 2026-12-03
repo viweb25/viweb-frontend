@@ -2,39 +2,58 @@
 	admin off
 }
 
+(backend_gateway) {
+	reverse_proxy {$BACKEND_UPSTREAM} {
+		header_up Host {upstream_hostport}
+		header_up X-VI-Gateway-Key {$VI_GATEWAY_KEY}
+		header_up X-VI-Client-IP {client_ip}
+	}
+}
+
 {$FRONTEND_SITE} {
 	header {
+		# Browsers ignore HSTS on plain HTTP, so local and test stacks are unaffected.
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Frame-Options DENY
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		# React style props need inline styles; photos and captures use blob: and data: URLs.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; connect-src 'self' blob: data:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
-	@business path /api/v1/auth/login /api/v1/auth/signup /api/v1/auth/me /api/v1/auth/logout /api/v1/function-templates /health/live
-	handle @business {
+	# Keep these route groups in step with the backend Caddyfile.
+	@account_and_catalogue path /api/v1/auth/login /api/v1/auth/signup /api/v1/auth/me /api/v1/auth/logout /api/v1/auth/password/recovery /api/v1/auth/password/reset /api/v1/auth/invitations/accept /api/v1/function-templates /api/v1/modules /health/live
+	handle @account_and_catalogue {
 		request_body {
 			max_size 16KB
 		}
-		reverse_proxy {$BACKEND_UPSTREAM} {
-			header_up Host {upstream_hostport}
-			header_up X-VI-Gateway-Key {$VI_GATEWAY_KEY}
-			header_up X-VI-Client-IP {client_ip}
-		}
+		import backend_gateway
 	}
-	@inspection path /api/v1/demo/inspect /api/v1/demo/detect /api/v1/demo/detection-model
-	handle @inspection {
-		request_body {
-			max_size 5MiB
+	@workspace_and_inspection path /api/v1/organisations/* /api/v1/demo/inspect /api/v1/demo/detect /api/v1/demo/analyze /api/v1/demo/detection-model
+	@save_dataset {
+		method PUT
+		path_regexp ^/api/v1/organisations/[^/]+/training-datasets/[^/]+/?$
+	}
+	handle @workspace_and_inspection {
+		# A dataset draft carries the annotations for every photo in one request.
+		handle @save_dataset {
+			request_body {
+				max_size 24MiB
+			}
+			import backend_gateway
 		}
-		reverse_proxy {$BACKEND_UPSTREAM} {
-			header_up Host {upstream_hostport}
-			header_up X-VI-Gateway-Key {$VI_GATEWAY_KEY}
-			header_up X-VI-Client-IP {client_ip}
+		handle {
+			request_body {
+				max_size 5MiB
+			}
+			import backend_gateway
 		}
 	}
 	@unsupported path /api /api/* /health /health/*
 	handle @unsupported {
 		header Content-Type application/json
-		respond `{"error":{"code":"not_available","message":"This feature is unavailable on staging"}}` 404
+		respond `{"error":{"code":"not_available","message":"This feature is not available."}}` 404
 	}
 	handle {
 		root * /srv

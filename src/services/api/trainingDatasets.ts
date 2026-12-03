@@ -14,6 +14,20 @@ export type TrainingPhoto = {
 
 export type ClassKind = 'good' | 'defect' | 'object';
 export type ClassInfo = { kind: ClassKind; hint: string };
+export type CaptureField = 'part_number' | 'product_revision' | 'production_line' | 'station'
+  | 'camera' | 'lighting' | 'capture_batch' | 'shift';
+export type CaptureContext = Partial<Record<CaptureField, string>>;
+export type DetectionEngine = 'rtdetr' | 'yolo';
+
+export const ENGINE_NAMES: Record<DetectionEngine, string> = { rtdetr: 'RT-DETR R18', yolo: 'YOLO 11' };
+
+/**
+ * The detector a job used. Jobs from before detector choice existed have no engine
+ * in their options; they were all YOLO, and the API reports them as 'yolo' too.
+ */
+export function jobEngine(job: Pick<TrainingJob, 'engine'>): DetectionEngine {
+  return job.engine ?? 'yolo';
+}
 
 export type TrainingDataset = {
   id: string;
@@ -21,6 +35,7 @@ export type TrainingDataset = {
   inspection_note: string;
   classes?: string[];
   class_info?: Record<string, ClassInfo>;
+  capture_context?: CaptureContext;
   revision: number;
   photos: TrainingPhoto[];
 };
@@ -34,6 +49,7 @@ export type ProjectSummary = {
   part_name: string;
   classes: string[];
   class_info?: Record<string, ClassInfo>;
+  capture_context?: CaptureContext;
   updated_at: string;
   photo_count: number;
   labeled_count: number;
@@ -89,6 +105,7 @@ export type TrainingJob = {
   id: string;
   dataset_revision: number;
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  engine?: DetectionEngine;
   error: string | null;
   created_at: string;
   finished_at: string | null;
@@ -117,6 +134,7 @@ export type OneShotOptions = {
 };
 
 export type TrainingOptions = {
+  engine?: DetectionEngine;
   one_shot?: OneShotOptions | null;
   version_name: string;
   notes: string;

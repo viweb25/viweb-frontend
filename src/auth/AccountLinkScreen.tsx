@@ -16,11 +16,13 @@ export function AccountLinkScreen({ action, token, next, onContinue }: {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [needsPassword, setNeedsPassword] = useState(false);
+  // 'new': the invited email has no account yet; 'existing': it does, so its owner must prove it.
+  const [needsPassword, setNeedsPassword] = useState<false | 'new' | 'existing'>(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [complete, setComplete] = useState(false);
-  const usePassword = action === 'reset' || needsPassword;
+  const usePassword = action === 'reset' || needsPassword !== false;
+  const existingAccount = needsPassword === 'existing';
   const missingToken = action !== 'forgot' && !token;
   const title = action === 'invite' ? 'Join your workspace' : 'Reset your password';
 
@@ -28,7 +30,7 @@ export function AccountLinkScreen({ action, token, next, onContinue }: {
     event.preventDefault();
     if (busy || missingToken) return;
     setError('');
-    if (usePassword && password !== confirm) {
+    if (usePassword && !existingAccount && password !== confirm) {
       setError('The two passwords do not match.');
       return;
     }
@@ -43,7 +45,9 @@ export function AccountLinkScreen({ action, token, next, onContinue }: {
       if (action !== 'forgot') clearAccountToken();
     } catch (cause) {
       if (action === 'invite' && cause instanceof ApiRequestError && cause.code === 'password_required') {
-        setNeedsPassword(true);
+        setNeedsPassword('new');
+      } else if (action === 'invite' && cause instanceof ApiRequestError && cause.code === 'account_password_required') {
+        setNeedsPassword('existing');
       } else {
         setError(cause instanceof ApiRequestError ? cause.message : 'Something went wrong. Try again.');
       }
@@ -66,8 +70,15 @@ export function AccountLinkScreen({ action, token, next, onContinue }: {
           <input type="email" autoComplete="username" required maxLength={254}
             value={email} onChange={event => setEmail(event.target.value)} />
         </label>}
-        {usePassword && <>
-          <label className="field">{needsPassword ? 'Create a password' : 'New password'}
+        {existingAccount && <>
+          <p className="muted">This email already has a Vision Studio account. Enter its password to add the workspace to it.</p>
+          <label className="field">Your account password
+            <input type="password" required maxLength={128} autoComplete="current-password"
+              value={password} onChange={event => setPassword(event.target.value)} />
+          </label>
+        </>}
+        {usePassword && !existingAccount && <>
+          <label className="field">{needsPassword === 'new' ? 'Create a password' : 'New password'}
             <input type="password" required minLength={15} maxLength={128} autoComplete="new-password"
               value={password} onChange={event => setPassword(event.target.value)} />
             <small>Use at least 15 characters.</small>

@@ -59,8 +59,6 @@ services:
       INFERENCE_URL: http://inference:8001
       VI_TRAINING_IMAGE_DIR: /var/lib/viweb-demo
       VI_TRAINING_RUN_DIR: /var/lib/viweb-training
-    ports:
-      - "127.0.0.1:${VIWEB_SMOKE_API_PORT:-8100}:8000"
     volumes:
       - models:/var/lib/viweb-training:ro
     depends_on:
@@ -70,6 +68,35 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  gateway:
+    image: caddy:2.10-alpine
+    environment:
+      BACKEND_SITE: ":80"
+      VI_GATEWAY_KEY: viweb-smoke-gateway-key
+    volumes:
+      - ${VIWEB_API_CONTEXT:-../../viweb-ai}/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:${VIWEB_SMOKE_API_PORT:-8100}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  frontend:
+    build: ..
+    environment:
+      FRONTEND_SITE: ":80"
+      BACKEND_UPSTREAM: http://gateway:80
+      VI_GATEWAY_KEY: viweb-smoke-gateway-key
+    ports:
+      - "127.0.0.1:${VIWEB_SMOKE_WEB_PORT:-3100}:80"
+    depends_on:
+      - gateway
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/health/live"]
       interval: 2s
       timeout: 3s
       retries: 30

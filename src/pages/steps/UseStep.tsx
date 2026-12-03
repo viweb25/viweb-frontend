@@ -17,8 +17,24 @@ export function UseStep({ project, orgId, datasetId, models }: {
   const toast = useToast();
   if (!models) return <main className="page"><Loading label="Loading models…" /></main>;
   const model = models.find(item => item.id === selected) ?? models[0];
+  const rtdetr = model?.engine === 'rtdetr';
+  const extension = rtdetr ? 'zip' : 'pt';
 
-  const snippet = `# pip install ultralytics
+  const snippet = rtdetr ? `# Extract best.zip into ./detector and install transformers, torch and pillow.
+import torch
+from PIL import Image
+from transformers import RTDetrForObjectDetection, RTDetrImageProcessor
+
+processor = RTDetrImageProcessor.from_pretrained("./detector", local_files_only=True)
+model = RTDetrForObjectDetection.from_pretrained("./detector", local_files_only=True).eval()
+image = Image.open("photo.jpg").convert("RGB")
+
+with torch.inference_mode():
+    result = model(**processor(images=image, return_tensors="pt"))
+boxes = processor.post_process_object_detection(result, threshold=0.5,
+                                                 target_sizes=[(image.height, image.width)])[0]
+for label, score in zip(boxes["labels"], boxes["scores"]):
+    print(model.config.id2label[int(label)], float(score))` : `# pip install ultralytics
 from ultralytics import YOLO
 
 model = YOLO("best.pt")              # the file you downloaded
@@ -46,10 +62,10 @@ for box in results[0].boxes:
         <section className="card use-card">
           <span className="p-icon"><Icon name="download" /></span>
           <h3>Download the model</h3>
-          <p>PyTorch weights for {versionName(model, models)}. Works with Ultralytics on a PC, server, or edge device.</p>
+          <p>{rtdetr ? 'Hugging Face Transformers bundle' : 'Ultralytics weights'} for {versionName(model, models)}.</p>
           <div className="row">
-            <a className="btn" href={checkpointUrl(orgId, datasetId, model.id)}><Icon name="download" /> best.pt</a>
-            <a className="btn ghost" href={checkpointUrl(orgId, datasetId, model.id, 'last')}>last.pt</a>
+            <a className="btn" href={checkpointUrl(orgId, datasetId, model.id)}><Icon name="download" /> best.{extension}</a>
+            <a className="btn ghost" href={checkpointUrl(orgId, datasetId, model.id, 'last')}>last.{extension}</a>
           </div>
         </section>
         <section className="card use-card">
@@ -74,7 +90,7 @@ for box in results[0].boxes:
               void navigator.clipboard?.writeText(snippet).then(() => toast('Copied to clipboard'));
             }}><Icon name="copy" /> Copy</button>
           </div>
-          <p className="small muted">Export to ONNX, TensorRT, TFLite or CoreML with <code>model.export(format="onnx")</code> in Ultralytics.</p>
+          {!rtdetr && <p className="small muted">Export to ONNX with <code>model.export(format="onnx")</code> in Ultralytics.</p>}
         </section>
       </div>
 

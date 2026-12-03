@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { looksBlurry, makeJpeg } from '../../inspectionImage';
 import {
   openTrainingDataset, saveTrainingDataset, trainingPhotoDigest, trainingPhotoUrl, uploadTrainingPhoto,
-  type ClassInfo, type ClassKind, type TrainingPhoto,
+  type CaptureContext, type CaptureField, type ClassInfo, type ClassKind, type TrainingPhoto,
 } from '../../services/api/trainingDatasets';
 import { errorText } from '../../ui/common';
 
@@ -70,6 +70,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
   const [attempt, setAttempt] = useState(0);
   const [name, setNameState] = useState('');
   const [note, setNoteState] = useState('');
+  const [captureContext, setCaptureContext] = useState<CaptureContext>({});
   const [classes, setClassesState] = useState<string[]>([]);
   const [classInfo, setClassInfoState] = useState<Record<string, ClassInfo>>({});
   const [photos, setPhotosState] = useState<Photo[]>([]);
@@ -80,8 +81,8 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
   const [saveError, setSaveError] = useState('');
 
   const edits = useRef(0);
-  const latest = useRef({ name, note, classes, classInfo, photos, revision });
-  latest.current = { name, note, classes, classInfo, photos, revision };
+  const latest = useRef({ name, note, captureContext, classes, classInfo, photos, revision });
+  latest.current = { name, note, captureContext, classes, classInfo, photos, revision };
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   /* ---------- Load ---------- */
@@ -94,6 +95,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
       const used = dataset.photos.flatMap(photo => photo.boxes.map(box => box.label || fallback));
       setNameState(dataset.part_name);
       setNoteState(dataset.inspection_note);
+      setCaptureContext(dataset.capture_context ?? {});
       setRevision(dataset.revision);
       setClassesState([...new Set([...(dataset.classes ?? []), ...used])]);
       setClassInfoState(dataset.class_info ?? {});
@@ -131,6 +133,10 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
 
   const setName = useCallback((value: string) => { setNameState(value); touch(); }, [touch]);
   const setNote = useCallback((value: string) => { setNoteState(value); touch(); }, [touch]);
+  const setCaptureField = useCallback((key: CaptureField, value: string) => {
+    setCaptureContext(context => ({ ...context, [key]: value }));
+    touch();
+  }, [touch]);
 
   const addClass = useCallback((label: string) => {
     const value = cleanName(label);
@@ -261,6 +267,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
       revision: snapshot.revision,
       part_name: partName,
       inspection_note: snapshot.note.slice(0, 400),
+      capture_context: snapshot.captureContext,
       classes: allClasses,
       class_info: Object.fromEntries(Object.entries(snapshot.classInfo).filter(([label]) => allClasses.includes(label))),
       photos: snapshot.photos.map(({ file: _file, savedUrl: _url, blurry: _blurry, ...record }) => ({
@@ -301,7 +308,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
     if (!dirty || !canEdit || saving || saveError || status !== 'ready') return;
     const timer = setTimeout(() => { void save().catch(() => undefined); }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [dirty, canEdit, saving, saveError, status, save, photos, classes, classInfo, name, note]);
+  }, [dirty, canEdit, saving, saveError, status, save, photos, classes, classInfo, name, note, captureContext]);
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
@@ -314,6 +321,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
   return {
     status, loadError, reload: () => setAttempt(value => value + 1),
     name, setName, note, setNote,
+    captureContext, setCaptureField,
     classes, labels, labelCounts, addClass, applyClasses, classInfo, kindOf, passFail,
     photos, setPhotos, updatePhoto, addFiles, reviewed, revision,
     dirty, saving, saveMessage, saveError, save, blockedReason, oneShotBlockedReason, anyBlockedReason, canEdit,

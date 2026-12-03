@@ -49,8 +49,14 @@ async def seed():
         """), {"dataset": dataset, "org": org})
         await session.execute(text("""
             INSERT INTO training_jobs (id, dataset_id, dataset_revision, status, snapshot)
-            VALUES (:job, :dataset, 1, 'succeeded', '{}')
-        """), {"job": job, "dataset": dataset})
+            VALUES (:job, :dataset, 1, 'succeeded', CAST(:snapshot AS jsonb))
+        """), {
+            "job": job,
+            "dataset": dataset,
+            "snapshot": json.dumps({
+                "org_id": org, "part_name": "Box label reference", "photos": [], "options": None,
+            }),
+        })
         await session.execute(text("""
             INSERT INTO inspection_programs (id, org_id, dataset_id, name, model_job_id)
             VALUES (:program, :org, :dataset, :name, :job)

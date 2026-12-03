@@ -60,7 +60,7 @@ export function useRoute() {
 
 /* ---------- Class colors (data colors for boxes) ---------- */
 
-const CLASS_COLORS = ['#fb923c', '#60a5fa', '#4ade80', '#f472b6', '#c084fc', '#22d3ee', '#facc15', '#f87171', '#818cf8', '#a3e635'];
+const CLASS_COLORS = ['#fb923c', '#60a5fa', '#4ade80', '#f472b6', '#2dd4bf', '#22d3ee', '#facc15', '#f87171', '#d6d3d1', '#a3e635'];
 
 export function classColor(index: number) {
   return CLASS_COLORS[((index % CLASS_COLORS.length) + CLASS_COLORS.length) % CLASS_COLORS.length];
@@ -91,7 +91,20 @@ export function percent(value: number | null | undefined, digits = 0) {
   return value === null || value === undefined ? '—' : `${(value * 100).toFixed(digits)}%`;
 }
 
+export const OFFLINE_MESSAGE = "Can't reach the server. Check your connection and try again.";
+export const UNREADABLE_IMAGE_MESSAGE = 'Could not open this image. Try a JPEG or PNG.';
+
+/** A message for people: browser-level failures get plain wording, API and app messages pass through. */
 export function errorText(cause: unknown, fallback: string) {
+  // fetch() rejects with a TypeError when the network or server is unreachable
+  // ("Failed to fetch" in Chrome, "NetworkError …" in Firefox, "Load failed" in Safari).
+  if (cause instanceof TypeError && /fetch|network|load failed/i.test(cause.message)) return OFFLINE_MESSAGE;
+  if (cause instanceof DOMException) {
+    if (cause.name === 'TimeoutError') return 'The server took too long to respond. Try again.';
+    // createImageBitmap and image decoding fail with InvalidStateError or EncodingError.
+    if (cause.name === 'InvalidStateError' || cause.name === 'EncodingError') return UNREADABLE_IMAGE_MESSAGE;
+    return fallback;
+  }
   return cause instanceof Error && cause.message ? cause.message : fallback;
 }
 

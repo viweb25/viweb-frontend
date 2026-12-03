@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 const NAVIGATION = 'vision-studio:navigate';
-const appPath = /^\/(?:$|(?:projects|guide|programs|operator|results|inspect|team|modules)(?:\/|$))/;
+const appPath = /^\/(?:$|(?:projects|guide|programs|operator|results|inspect|teach|roi|team|modules)(?:\/|$))/;
 const authPath = /^\/(?:login|signup|forgot|reset|invite)\/?$/;
 const accountToken = /^[A-Za-z0-9_-]{43}$/;
 
@@ -32,6 +32,28 @@ export function safeReturnTo(value: string | null) {
 export function authHref(mode: 'login' | 'signup' | 'forgot', next: string | null = null) {
   const target = safeReturnTo(next);
   return target === '/' ? `/${mode}` : `/${mode}?${new URLSearchParams({ next: target })}`;
+}
+
+const leaveGuards = new Set<{ message: string }>();
+
+/** Warn before closing the tab or following an in-app link while `active` (e.g. unsaved edits). */
+export function useLeaveGuard(active: boolean, message = 'You have unsaved changes. Leave this page and lose them?') {
+  useEffect(() => {
+    if (!active) return;
+    const guard = { message };
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    leaveGuards.add(guard);
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      leaveGuards.delete(guard);
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [active, message]);
+}
+
+function confirmLeave() {
+  const [guard] = leaveGuards;
+  return !guard || window.confirm(guard.message);
 }
 
 export function navigate(href: string, replace = false) {
@@ -84,6 +106,7 @@ export function installNavigation() {
     const url = new URL(anchor.href);
     if (url.origin !== window.location.origin || url.hash || !(appPath.test(url.pathname) || authPath.test(url.pathname))) return;
     event.preventDefault();
+    if (url.pathname + url.search !== currentLocation() && !confirmLeave()) return;
     navigate(url.pathname + url.search);
   });
 }

@@ -1,0 +1,86 @@
+import { fileURLToPath } from 'node:url';
+
+import { expect, test } from '@playwright/test';
+
+import fixture from './fixture.json' with { type: 'json' };
+
+test.use({ launchOptions: {
+  executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+} });
+
+test('capturing a reference finds parts automatically, saves reviewed labels, and checks test photos', async ({ page }) => {
+  await page.goto('/teach');
+  await page.getByLabel('Email').fill(fixture.owner.email);
+  await page.getByLabel('Password', { exact: true }).fill(fixture.password);
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page).toHaveURL(/\/teach$/);
+  await page.getByLabel('Project name (optional)').fill('Control panel camera test');
+  await page.getByRole('button', { name: 'Use camera' }).click();
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  await expect.poll(() => page.getByLabel('Live camera').evaluate((video: HTMLVideoElement) => video.videoWidth))
+    .toBeGreaterThan(0);
+
+  const proposed = page.waitForResponse(response => response.url().endsWith('/part-suggestions'));
+  await page.getByRole('button', { name: 'Capture and find parts' }).click();
+  expect((await proposed).status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Control panel camera test' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Select part 2 of 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Train model' })).toBeDisabled();
+
+  await page.getByRole('combobox', { name: 'Class for 2 parts' }).fill('Bolt');
+  await page.getByRole('button', { name: 'Name all' }).click();
+  await expect(page.getByRole('button', { name: 'Train model' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Select part 1 of 1' }).click();
+  await page.getByRole('button', { name: 'Remove box', exact: true }).click();
+
+  const projectId = new URL(page.url()).pathname.split('/').at(-1);
+  const dataset = `/api/v1/organisations/${fixture.owner.workspaceId}/training-datasets/${projectId}`;
+  const jobResponse = page.waitForResponse(response => response.url().endsWith(`${dataset}/jobs`) && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Train model' }).click();
+  const job = await jobResponse;
+  expect(job.status()).toBe(202);
+  expect(job.request().postDataJSON().options.engine).toBe('rtdetr');
+  expect((await job.json()).engine).toBe('rtdetr');
+  expect(job.request().postDataJSON().options.one_shot.samples).toBeGreaterThan(0);
+  const saved = await (await page.request.get(dataset)).json();
+  expect(saved.classes).toEqual(['Bolt']);
+  expect(saved.photos[0].reviewed).toBe(true);
+  expect(saved.photos[0].boxes.map((box: { label: string }) => box.label)).toEqual(['Bolt', 'Bolt']);
+  await expect(page.getByRole('heading', { name: 'Training the detector' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upload test photo' })).toHaveCount(0);
+
+  // The browser suite uses a fixture inference service. The saved labels and queue call above use the real API.
+  await page.route(`**${dataset}/jobs/latest`, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), status: 'succeeded' } });
+  });
+  const detections = [0.1, 0.3].map(x => ({ label: 'Bolt', confidence: 0.9, x1: x, y1: 0.2, x2: x + 0.1, y2: 0.4 }));
+  let checks = 0;
+  await page.route(`**${dataset}/jobs/*/preview?**`, async route => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get('reference')).toBe(saved.photos[0].id);
+    expect(url.searchParams.get('check')).toBe('true');
+    checks += 1;
+    if (checks === 3) {
+      await route.fulfill({ status: 503, json: { error: { code: 'inference_unavailable', message: 'Inference unavailable' } } });
+      return;
+    }
+    const pass = checks === 1;
+    await route.fulfill({ json: { decision: pass ? 'PASS' : 'FAIL', detections: pass ? detections : detections.slice(0, 1),
+      expected: { Bolt: 2 }, found: { Bolt: pass ? 2 : 1 } } });
+  });
+  const sample = fileURLToPath(new URL('../public/person-demo.jpg', import.meta.url));
+  for (const [button, verdict] of [['Upload test photo', 'PASS'], ['Upload another photo', 'FAIL']] as const) {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: button }).click();
+    await (await chooser).setFiles(sample);
+    await expect(page.getByText(verdict, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('row').filter({ hasText: 'Bolt' }).getByRole('cell', { name: '1', exact: true })).toBeVisible();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Upload another photo' }).click();
+  await (await chooser).setFiles(sample);
+  await expect(page.getByText('Inference unavailable', { exact: true })).toBeVisible();
+  await expect(page.getByText('FAIL', { exact: true })).toHaveCount(0);
+});
