@@ -60,11 +60,12 @@ function TrainedModels({ initialProject }: { initialProject: string }) {
     const controller = new AbortController();
     setModels(null);
     setModelId('');
+    setError('');
     listCompletedJobs(orgId, projectId, controller.signal).then(setModels).catch(cause => {
       if (!controller.signal.aborted) setError(errorText(cause, 'Could not load models.'));
     });
     return () => controller.abort();
-  }, [orgId, projectId]);
+  }, [orgId, projectId, attempt]);
 
   const project = projects?.find(item => item.id === projectId);
   const model = models?.find(item => item.id === modelId) ?? models?.[0];
@@ -88,7 +89,7 @@ function TrainedModels({ initialProject }: { initialProject: string }) {
     {projects && projects.length === 0 && <EmptyState icon="inspect" title="No trained models yet"
       description="Create a project, label your photos and train a model. It will appear here, ready to check new parts."
       actions={<a className="btn" href="/projects">Go to projects</a>} />}
-    {project && !models && <Loading label="Loading models…" />}
+    {project && !models && !error && <Loading label="Loading models…" />}
     {project && model && <>
       <div className="row">
         <span className="chip plain">{project.part_name}</span>
