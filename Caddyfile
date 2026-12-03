@@ -12,9 +12,14 @@
 
 {$FRONTEND_SITE} {
 	header {
+		# Browsers ignore HSTS on plain HTTP, so local and test stacks are unaffected.
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Frame-Options DENY
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		# React style props need inline styles; photos and captures use blob: and data: URLs.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; connect-src 'self' blob: data:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
 	# Keep these route groups in step with the backend Caddyfile.
@@ -34,7 +39,7 @@
 		# A dataset draft carries the annotations for every photo in one request.
 		handle @save_dataset {
 			request_body {
-				max_size 128MiB
+				max_size 24MiB
 			}
 			import backend_gateway
 		}
