@@ -61,7 +61,7 @@
 /* Canvas */
 .roi-frame { position: relative; min-height: 420px; height: calc(100vh - 330px); overflow: hidden; background:
   repeating-conic-gradient(var(--line) 0 25%, var(--tint) 0 50%) 0 0 / 20px 20px; outline: none; touch-action: none; user-select: none; }
-.roi-frame:focus-visible { box-shadow: inset 0 0 0 3px var(--orange-300); }
+.roi-frame:focus-visible { box-shadow: inset 0 0 0 3px var(--primary-300); }
 .roi-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .roi-stage > img { display: block; max-width: none; pointer-events: none; }
 .roi-layer { position: absolute; inset: 0; pointer-events: none; }
@@ -78,10 +78,10 @@
 .roi-shape.status-error { stroke: var(--st-error); fill: rgb(217 119 6 / 14%); }
 .roi-shape.selected { stroke-width: calc(var(--px) * 3.5); filter: drop-shadow(0 0 calc(var(--px) * 3) rgb(249 115 22 / 80%)); }
 .roi-tag { font-weight: 700; paint-order: stroke; stroke: rgb(17 17 17 / 80%); stroke-width: calc(var(--px) * 3); fill: #fff; pointer-events: none; }
-.roi-handles rect, .roi-handles circle { fill: #fff; stroke: var(--orange-500); stroke-width: calc(var(--px) * 2); cursor: grab; }
-.roi-handles line { stroke: var(--orange-500); stroke-width: calc(var(--px) * 1.5); }
-.roi-drawing polyline { fill: rgb(249 115 22 / 10%); stroke: var(--orange-500); stroke-width: calc(var(--px) * 2); }
-.roi-drawing circle { fill: var(--orange-500); }
+.roi-handles rect, .roi-handles circle { fill: #fff; stroke: var(--primary-500); stroke-width: calc(var(--px) * 2); cursor: grab; }
+.roi-handles line { stroke: var(--primary-500); stroke-width: calc(var(--px) * 1.5); }
+.roi-drawing polyline { fill: rgb(249 115 22 / 10%); stroke: var(--primary-500); stroke-width: calc(var(--px) * 2); }
+.roi-drawing circle { fill: var(--primary-500); }
 .roi-found { fill: none; stroke: #22d3ee; stroke-width: calc(var(--px) * 2); }
 .roi-defect { fill: none; stroke: var(--st-fail); stroke-width: calc(var(--px) * 3); stroke-dasharray: calc(var(--px) * 4) calc(var(--px) * 2); }
 .roi-hint { position: absolute; left: 50%; bottom: .75rem; transform: translateX(-50%); padding: .35rem .7rem; border-radius: 8px;

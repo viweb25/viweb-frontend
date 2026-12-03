@@ -23,7 +23,7 @@
 .menu > summary > .icon { color: var(--text-muted); width: 16px; height: 16px; }
 .user-menu-name { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 600; }
 .avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--inverse); color: var(--on-inverse); font-weight: 700; font-size: .75rem; flex: none; }
-.avatar.soft { background: var(--orange-100); color: var(--text); border: 1px solid var(--orange-200); }
+.avatar.soft { background: var(--primary-100); color: var(--text); border: 1px solid var(--primary-200); }
 .menu-panel {
   position: absolute; right: 0; top: calc(100% + 6px); width: 272px; padding: .35rem; z-index: 40;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
@@ -76,8 +76,8 @@
 .side-link:hover .side-icon { color: var(--text-2); }
 .side-link[aria-current=page] .side-icon { color: var(--accent-text); }
 .side-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.side-link .count-pill { flex: none; min-width: 1.5rem; padding: .05rem .4rem; font-size: .72rem; background: var(--orange-400); color: var(--on-accent); }
-.side-dot { display: none; position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--orange-500); box-shadow: 0 0 0 2px var(--surface); }
+.side-link .count-pill { flex: none; min-width: 1.5rem; padding: .05rem .4rem; font-size: .72rem; background: var(--primary-400); color: var(--on-accent); }
+.side-dot { display: none; position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary-500); box-shadow: 0 0 0 2px var(--surface); }
 .side-foot { padding-top: .4rem; border-top: 1px solid var(--border); }
 .side-collapse { color: var(--text-muted); }
 

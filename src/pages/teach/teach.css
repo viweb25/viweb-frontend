@@ -10,7 +10,7 @@
 .teach-steps li.done > span { background: var(--ok); color: var(--white); }
 
 .teach-start { display: grid; gap: 1.25rem; max-width: 640px; padding: 1.5rem; }
-.photo-picker { display: grid; justify-items: center; gap: .5rem; padding: 1.5rem; border: 2px dashed var(--line-2); border-radius: var(--radius); background: var(--orange-50); }
+.photo-picker { display: grid; justify-items: center; gap: .5rem; padding: 1.5rem; border: 2px dashed var(--line-2); border-radius: var(--radius); background: var(--primary-50); }
 .photo-picker .row { justify-content: center; flex-wrap: wrap; }
 
 .teach-columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.25rem; align-items: start; }
@@ -50,8 +50,8 @@
 .mc-box.unnamed { border-color: var(--group, rgb(255 255 255 / 85%)); border-style: dashed; box-shadow: 0 0 0 1px rgb(17 17 17 / 55%); }
 .mc-box.unnamed.hot { border-style: solid; border-width: 3.5px; background: rgb(255 255 255 / 18%); z-index: 1; }
 .mc-box.unnamed .mc-tag { background: rgb(17 17 17 / 75%); color: #fff; }
-.mc-box.selected { outline: 3px solid var(--orange-400); outline-offset: 2px; z-index: 2; }
-.name-part { display: grid; gap: .75rem; padding: 1.15rem; border: 2px solid var(--orange-400); }
+.mc-box.selected { outline: 3px solid var(--primary-400); outline-offset: 2px; z-index: 2; }
+.name-part { display: grid; gap: .75rem; padding: 1.15rem; border: 2px solid var(--primary-400); }
 .name-part h2 { margin: 0; font-size: 1.05rem; }
 .name-part input, .group-name-form input { min-width: 0; }
 .name-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
