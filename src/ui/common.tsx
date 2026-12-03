@@ -91,7 +91,20 @@ export function percent(value: number | null | undefined, digits = 0) {
   return value === null || value === undefined ? '—' : `${(value * 100).toFixed(digits)}%`;
 }
 
+export const OFFLINE_MESSAGE = "Can't reach the server. Check your connection and try again.";
+export const UNREADABLE_IMAGE_MESSAGE = 'Could not open this image. Try a JPEG or PNG.';
+
+/** A message for people: browser-level failures get plain wording, API and app messages pass through. */
 export function errorText(cause: unknown, fallback: string) {
+  // fetch() rejects with a TypeError when the network or server is unreachable
+  // ("Failed to fetch" in Chrome, "NetworkError …" in Firefox, "Load failed" in Safari).
+  if (cause instanceof TypeError && /fetch|network|load failed/i.test(cause.message)) return OFFLINE_MESSAGE;
+  if (cause instanceof DOMException) {
+    if (cause.name === 'TimeoutError') return 'The server took too long to respond. Try again.';
+    // createImageBitmap and image decoding fail with InvalidStateError or EncodingError.
+    if (cause.name === 'InvalidStateError' || cause.name === 'EncodingError') return UNREADABLE_IMAGE_MESSAGE;
+    return fallback;
+  }
   return cause instanceof Error && cause.message ? cause.message : fallback;
 }
 

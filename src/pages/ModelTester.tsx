@@ -4,7 +4,7 @@ import { analyzeImage } from '../services/api/inspection';
 import { makeJpeg } from '../inspectionImage';
 import { previewTrainedModel, type ModelCheck, type TrainingJob } from '../services/api/trainingDatasets';
 import { Icon } from '../ui/Icon';
-import { ErrorBox, QUALITY, colorFor, errorText, kindVerdict, percent, qualityBand, timeAgo, useObjectUrl } from '../ui/common';
+import { ErrorBox, QUALITY, UNREADABLE_IMAGE_MESSAGE, colorFor, errorText, kindVerdict, percent, qualityBand, timeAgo, useObjectUrl } from '../ui/common';
 
 export function versionName(model: TrainingJob, models: TrainingJob[]) {
   return model.version_name || `Version ${models.length - models.indexOf(model)}`;
@@ -97,7 +97,7 @@ function ImageTester({ labels, kindOf, views = [], check, demo = false }: {
       setPhoto(jpeg);
       if (!needsReference) await checkPhoto(jpeg);
     } catch (cause) {
-      setError(cause instanceof DOMException ? 'Could not open this image. Try a JPEG or PNG.' : errorText(cause, 'Could not open this image.'));
+      setError(cause instanceof DOMException ? UNREADABLE_IMAGE_MESSAGE : errorText(cause, 'Could not open this image.'));
     } finally {
       setBusy(false);
     }
