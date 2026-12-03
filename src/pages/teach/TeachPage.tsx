@@ -12,7 +12,7 @@ import {
 } from '../../services/api/trainingDatasets';
 import { Icon } from '../../ui/Icon';
 import { ErrorBox, Loading, classColor, errorText, projectHref, useObjectUrl } from '../../ui/common';
-import { navigate } from '../../ui/navigation';
+import { navigate, useLeaveGuard } from '../../ui/navigation';
 import { CameraCapture } from '../ModelTester';
 import { optionsFor } from '../steps/train/AdvancedSettings';
 import { ONE_SHOT_DEFAULTS } from '../steps/train/OneShotSettings';
@@ -164,6 +164,9 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
   const [view, setView] = useState<'label' | 'test'>('label');
   const [hot, setHot] = useState<number | null>(null);
   const [photoSize, setPhotoSize] = useState<{ width: number; height: number } | null>(null);
+  // Labels live only in this page until Train model saves them.
+  const [unsaved, setUnsaved] = useState(false);
+  useLeaveGuard(unsaved, 'Your labels are not saved until you train the model. Leave this page and lose them?');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -265,12 +268,14 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
     const label = names.find(name => name.toLowerCase() === clean.toLowerCase()) ?? clean;
     if (!label) return;
     setMarks(list => list.map(mark => ids.includes(mark.id) ? { ...mark, label } : mark));
+    setUnsaved(true);
     setSelected(null);
     setHot(null);
   }
 
   function removeMarks(ids: string[]) {
     setMarks(list => list.filter(mark => !ids.includes(mark.id)));
+    setUnsaved(true);
     setSelected(null);
     setHot(null);
   }
@@ -290,6 +295,7 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
       const draft = { ...dataset, classes, class_info: classInfo, photos: [{ ...photo, boxes, reviewed: true }] };
       const saved = await saveTrainingDataset(orgId, draft);
       setLoaded(current => current && { ...current, dataset: { ...draft, revision: saved.revision } });
+      setUnsaved(false);
       const nextJob = await startTrainingJob(orgId, datasetId, saved.revision, {
         ...optionsFor('fast', 'rtdetr'), version_name: 'Taught from one photo', one_shot: ONE_SHOT_DEFAULTS,
       });
@@ -327,7 +333,10 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
           }} /> Show small details
         </label>}</div>
         <MarkCanvas src={photoUrl} alt="Reference photo with part boxes" marks={visible}
-          onChange={editing ? next => setMarks([...next, ...marks.filter(mark => !visible.includes(mark))]) : undefined}
+          onChange={editing ? next => {
+            setMarks([...next, ...marks.filter(mark => !visible.includes(mark))]);
+            setUnsaved(true);
+          } : undefined}
           onSelect={setSelected} selected={selected} colorOf={colorOf} hot={hot} onSize={setPhotoSize} />
         {editing && <p className="small muted">Select a box to label or remove it. Drag to mark a part the AI missed.</p>}
       </section>
