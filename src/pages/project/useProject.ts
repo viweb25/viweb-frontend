@@ -308,7 +308,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
     if (!dirty || !canEdit || saving || saveError || status !== 'ready') return;
     const timer = setTimeout(() => { void save().catch(() => undefined); }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [dirty, canEdit, saving, saveError, status, save, photos, classes, classInfo, name, note]);
+  }, [dirty, canEdit, saving, saveError, status, save, photos, classes, classInfo, name, note, captureContext]);
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
