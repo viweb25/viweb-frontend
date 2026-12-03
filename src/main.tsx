@@ -9,6 +9,7 @@ import { ToastProvider } from './ui/common';
 import './theme.css';
 import './workspace.css';
 import './shell.css';
+import './studio.css';
 
 installNavigation();
 

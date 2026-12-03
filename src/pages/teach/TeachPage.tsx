@@ -1,60 +1,42 @@
-/*
- * "Teach from one photo": the easy way in.
- *
- *   1. Photo   – one photo of a good panel or part.
- *   2. Mark    – "Find parts automatically" boxes every part; name one bolt and every
- *                bolt that looks the same is named too. "Defect check area" boxes the
- *                surface where scratches, dents or missing pieces would show.
- *   3. Teach   – Viweb makes hundreds to thousands of training images from the photo and
- *                trains a model; the defect check is ready in under a minute.
- *   4. Test    – drop a new photo: PASS or FAIL, every part counted, every defect boxed.
- */
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { makeJpeg } from '../../inspectionImage';
+import { ApiRequestError } from '../../services/api/client';
 import {
-  inspectDefects, loadDefectCheck, suggestParts, teachDefectCheck, type DefectCheckInfo, type DefectResult,
+  inspectDefects, loadDefectCheck, suggestParts, type DefectCheckInfo, type DefectResult,
 } from '../../services/api/defectCheck';
 import {
   loadTrainingJob, openTrainingDataset, previewTrainedModel, saveTrainingDataset, startTrainingJob, trainingPhotoUrl,
-  uploadTrainingPhoto, type ModelCheck, type TrainingDataset, type TrainingJob,
+  uploadTrainingPhoto, type ClassInfo, type ModelCheck, type TrainingDataset, type TrainingJob,
 } from '../../services/api/trainingDatasets';
 import { Icon } from '../../ui/Icon';
-import { ErrorBox, Loading, classColor, errorText, useObjectUrl } from '../../ui/common';
+import { ErrorBox, Loading, classColor, errorText, projectHref, useObjectUrl } from '../../ui/common';
 import { navigate } from '../../ui/navigation';
+import { CameraCapture } from '../ModelTester';
 import { optionsFor } from '../steps/train/AdvancedSettings';
 import { ONE_SHOT_DEFAULTS } from '../steps/train/OneShotSettings';
-import { MarkCanvas, groupHue, type Mark, type MarkKind, type Overlay } from './MarkCanvas';
+import { MarkCanvas, groupHue, type Mark, type Overlay } from './MarkCanvas';
 import './teach.css';
 import { uuid } from './uuid';
 
 const POLL_MS = 3000;
-const STRICTNESS = [
-  { value: 0.3, name: 'Relaxed', hint: 'Only clear defects. Fewer false alarms.' },
-  { value: 0.5, name: 'Normal', hint: 'Good for most parts.' },
-  { value: 0.75, name: 'Strict', hint: 'Also small or missing details. More false alarms.' },
-] as const;
-const IMAGE_COUNTS = [
-  { value: 500, name: '500', hint: 'Quick. About an hour on a normal server.' },
-  { value: 2000, name: '2,000', hint: 'Better. Several hours without a graphics card (GPU).' },
-  { value: 10000, name: '10,000', hint: 'Best. Needs a server with a graphics card (GPU).' },
-] as const;
+const cleanName = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 80);
 
-async function toJpeg(file: File) {
-  const bitmap = await createImageBitmap(file);
+async function toJpeg(photo: File) {
+  const bitmap = await createImageBitmap(photo);
   try { return await makeJpeg(bitmap, bitmap.width, bitmap.height); } finally { bitmap.close(); }
 }
 
-const cleanName = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 80);
-
-/* ============================== page ============================== */
-
 export function TeachPage({ orgId, datasetId }: { orgId: string; datasetId?: string }) {
-  return datasetId ? <TeachProject orgId={orgId} datasetId={datasetId} /> : <StartTeaching orgId={orgId} />;
+  const { canEdit } = useWorkspace();
+  if (datasetId) return <TeachProject orgId={orgId} datasetId={datasetId} canEdit={canEdit} />;
+  if (canEdit) return <StartTeaching orgId={orgId} />;
+  return <main className="page narrow"><ErrorBox message="Ask a workspace editor to start a new project." /></main>;
 }
 
 function Steps({ current }: { current: 1 | 2 | 3 | 4 }) {
-  const names = ['Photo', 'Mark and name parts', 'Teach', 'Test a photo'];
+  const names = ['Reference photo', 'Label parts', 'Train model', 'Test a photo'];
   return <ol className="teach-steps" aria-label="Steps">
     {names.map((name, index) => {
       const step = index + 1;
@@ -66,36 +48,42 @@ function Steps({ current }: { current: 1 | 2 | 3 | 4 }) {
   </ol>;
 }
 
-/* ---------- Step 1: name it and add one good photo ---------- */
+type ReferenceUpload = { file: File; datasetId: string; photoId: string };
 
 function StartTeaching({ orgId }: { orgId: string }) {
   const [name, setName] = useState('');
-  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const preview = useObjectUrl(file);
+  const pending = useRef<ReferenceUpload | null>(null);
+  const uploading = useRef(false);
 
-  async function start() {
-    if (!file || busy) return;
+  async function upload(reference: ReferenceUpload) {
+    if (uploading.current) return;
+    uploading.current = true;
+    pending.current = reference;
     setBusy(true);
     setError('');
     try {
-      const jpeg = await toJpeg(file);
-      const upload = new File([jpeg], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
-      const id = uuid();
-      const partName = cleanName(name) || 'Panel';
-      const created = await saveTrainingDataset(orgId, {
-        id, revision: 0, part_name: partName, classes: [], class_info: {}, inspection_note: '', photos: [],
-      });
-      const photoId = uuid();
-      const digest = await uploadTrainingPhoto(orgId, id, photoId, upload);
-      await saveTrainingDataset(orgId, {
-        id, revision: created.revision, part_name: partName, classes: [], class_info: {}, inspection_note: '',
-        photos: [{ id: photoId, filename: upload.name.slice(0, 255), media_type: 'image/jpeg', digest, reviewed: false, boxes: [] }],
-      });
-      navigate(`/teach/${id}`);
+      const jpeg = await toJpeg(reference.file);
+      const filename = reference.file.name.replace(/\.[^.]+$/, '').slice(0, 251) + '.jpg';
+      const file = new File([jpeg], filename, { type: 'image/jpeg' });
+      const digest = await uploadTrainingPhoto(orgId, reference.datasetId, reference.photoId, file);
+      try {
+        await saveTrainingDataset(orgId, {
+          id: reference.datasetId, revision: 0, part_name: cleanName(name) || 'New inspection',
+          classes: [], class_info: {}, inspection_note: '',
+          photos: [{ id: reference.photoId, filename, media_type: 'image/jpeg', digest, reviewed: false, boxes: [] }],
+        });
+      } catch (cause) {
+        if (!(cause instanceof ApiRequestError) || cause.status !== 409) throw cause;
+        const existing = await openTrainingDataset(orgId, reference.datasetId);
+        if (!existing.photos.some(photo => photo.id === reference.photoId && photo.digest === digest)) throw cause;
+      }
+      navigate(`/teach/${reference.datasetId}`);
     } catch (cause) {
-      setError(errorText(cause, 'Could not save the photo. Try again.'));
+      setError(errorText(cause, 'Could not save the reference photo.'));
+    } finally {
+      uploading.current = false;
       setBusy(false);
     }
   }
@@ -103,72 +91,79 @@ function StartTeaching({ orgId }: { orgId: string }) {
   return <main className="page workspace-page teach-page">
     <header className="page-head"><div>
       <h1>Teach from one photo</h1>
-      <p>Show Viweb one photo of a good panel or part. It finds the parts, you name them, and it learns.</p>
+      <p>Use a photo of a good assembly. Vision Studio will find parts for you to label.</p>
     </div></header>
     <Steps current={1} />
     <section className="card teach-start">
-      <label className="field">What are you inspecting?
-        <input maxLength={80} placeholder="For example: Control panel A" value={name} onChange={event => setName(event.target.value)} />
+      <label className="field">Project name (optional)
+        <input maxLength={80} placeholder="Control panel A" value={name} disabled={busy}
+          onChange={event => setName(event.target.value)} />
       </label>
-      <PhotoPicker label="Choose or take a photo" onPick={setFile} />
-      {preview && <img className="teach-preview" src={preview} alt="Selected photo" />}
-      <ul className="teach-tips">
-        <li><Icon name="check" size={14} /> Same camera and lighting you will use on the line.</li>
-        <li><Icon name="check" size={14} /> Everything in focus and fully visible.</li>
-        <li><Icon name="check" size={14} /> A good example: nothing missing or damaged.</li>
-      </ul>
-      {error && <ErrorBox message={error} />}
-      <button type="button" className="btn dark large" disabled={!file || busy} onClick={() => void start()}>
-        {busy ? <><span className="spinner" /> Saving photo…</> : <>Next: mark the parts <Icon name="arrow" /></>}
-      </button>
+      <PhotoPicker label="Upload reference photo" captureLabel="Capture and find parts" busy={busy}
+        onPick={file => void upload({ file, datasetId: uuid(), photoId: uuid() })} />
+      {busy && <Loading label="Saving reference photo…" />}
+      {error && <ErrorBox message={error} onRetry={() => { if (pending.current) void upload(pending.current); }} />}
     </section>
   </main>;
 }
 
-function PhotoPicker({ label, onPick, compact }: { label: string; onPick: (file: File) => void; compact?: boolean }) {
+function PhotoPicker({ label, captureLabel, onPick, busy }: {
+  label: string; captureLabel?: string; onPick: (file: File) => void; busy: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
+  const [camera, setCamera] = useState(false);
+
+  function accept(file: File) {
+    if (busy) return;
+    setCamera(false);
+    onPick(file);
+  }
+
   function pick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) onPick(file);
     event.target.value = '';
+    if (file) accept(file);
   }
-  return <div className={`photo-picker${compact ? ' compact' : ''}`}
-    onDragOver={event => event.preventDefault()}
-    onDrop={event => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) onPick(file); }}>
-    <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
-    <button type="button" className={`btn ${compact ? '' : 'large'}`} onClick={() => input.current?.click()}>
-      <Icon name="camera" /> {label}
-    </button>
-    {!compact && <small className="muted">or drop a photo here</small>}
+
+  return <div className="stack">
+    <div className="photo-picker"
+      onDragOver={event => event.preventDefault()}
+      onDrop={event => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) accept(file); }}>
+      <input ref={input} type="file" accept="image/*" hidden onChange={pick} />
+      <div className="row">
+        <button type="button" className="btn dark" disabled={busy} onClick={() => input.current?.click()}>
+          <Icon name="upload" /> {label}
+        </button>
+        <button type="button" className="btn ghost" aria-expanded={camera} disabled={busy} onClick={() => setCamera(open => !open)}>
+          <Icon name="camera" /> {camera ? 'Hide camera' : 'Use camera'}
+        </button>
+      </div>
+      <small className="muted">Or drop a photo here</small>
+    </div>
+    {camera && <CameraCapture busy={busy} demo={false} captureLabel={captureLabel}
+      onCapture={image => accept(new File([image], 'camera.jpg', { type: 'image/jpeg' }))} />}
   </div>;
 }
 
-/* ---------- Steps 2–4: mark, teach, test ---------- */
-
 type Loaded = { dataset: TrainingDataset; defect: DefectCheckInfo | null; job: TrainingJob | null };
+type Discovery = { status: 'finding' | 'ready' | 'error'; message: string };
 
-function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }) {
+function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId: string; canEdit: boolean }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [marks, setMarks] = useState<Mark[]>([]);
-  const [names, setNames] = useState<string[]>([]);
-  const [tool, setTool] = useState<MarkKind>('object');
-  const [activeName, setActiveName] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
-  const [finding, setFinding] = useState(false);
-  const [findNote, setFindNote] = useState('');
-  const [images, setImages] = useState<number>(500);
+  const [classSearch, setClassSearch] = useState('');
+  const [discovery, setDiscovery] = useState<Discovery | null>(null);
+  const [scanAttempt, setScanAttempt] = useState(0);
   const [teaching, setTeaching] = useState(false);
   const [teachError, setTeachError] = useState('');
-  const [view, setView] = useState<'mark' | 'test'>('mark');
+  const [pollError, setPollError] = useState('');
+  const [view, setView] = useState<'label' | 'test'>('label');
   const [hot, setHot] = useState<number | null>(null);
   const [photoSize, setPhotoSize] = useState<{ width: number; height: number } | null>(null);
-  /** Quick naming: clicking an unnamed box gives it the chosen name at once. */
-  const [brush, setBrush] = useState(false);
-  /** Names typed before "Find parts": parts matching them come back already named. */
-  const [lookFor, setLookFor] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -179,290 +174,203 @@ function TeachProject({ orgId, datasetId }: { orgId: string; datasetId: string }
     ]).then(([dataset, defect, job]) => {
       if (controller.signal.aborted) return;
       setLoaded({ dataset, defect, job });
-      const photo = dataset.photos[0];
-      const areas: Mark[] = (defect?.areas ?? []).map(({ x1, y1, x2, y2 }) => ({ id: uuid(), kind: 'area', x1, y1, x2, y2 }));
-      const parts: Mark[] = (photo?.boxes ?? []).map(box => ({
-        id: uuid(), kind: 'object', label: box.label || dataset.part_name,
+      setMarks((dataset.photos[0]?.boxes ?? []).map(box => ({
+        id: uuid(), label: box.label || dataset.part_name,
         x1: Math.min(box.start.x, box.end.x), y1: Math.min(box.start.y, box.end.y),
         x2: Math.max(box.start.x, box.end.x), y2: Math.max(box.start.y, box.end.y),
-      }));
-      setMarks([...areas, ...parts]);
-      const known = dataset.classes?.length ? dataset.classes : [...new Set(parts.map(part => part.label!))];
-      setNames(known);
-      setLookFor(known.join(', '));
-      setActiveName(known[0] ?? '');
-      const samples = job?.options?.one_shot?.samples;
-      if (samples) setImages(IMAGE_COUNTS.reduce((best, item) => Math.abs(item.value - samples) < Math.abs(best - samples) ? item.value : best, 500));
-      if (defect || job) setView('test');
+      })));
+      setView(job || defect ? 'test' : 'label');
     }).catch(cause => {
       if (!controller.signal.aborted) setLoadError(errorText(cause, 'Could not open this project.'));
     });
     return () => controller.abort();
   }, [orgId, datasetId, attempt]);
 
-  // Follow training until it finishes.
   const job = loaded?.job;
   const jobActive = job?.status === 'queued' || job?.status === 'running';
+  const photo = loaded?.dataset.photos[0];
+  const scanPhotoId = canEdit && loaded?.dataset.photos.length === 1 && !loaded.defect && !job
+    && photo?.boxes.length === 0 ? photo.id : undefined;
+
+  useEffect(() => {
+    if (!scanPhotoId) return;
+    const controller = new AbortController();
+    setDiscovery({ status: 'finding', message: '' });
+    suggestParts(orgId, datasetId, scanPhotoId, [], controller.signal).then(({ parts }) => {
+      if (controller.signal.aborted) return;
+      const suggestions = parts.map(({ x1, y1, x2, y2, group, inner }) => ({ id: uuid(), x1, y1, x2, y2, group, inner }));
+      setMarks(current => [
+        ...current,
+        ...suggestions.filter(part => !current.some(mark => overlap(mark, part) > 0.6)),
+      ]);
+      setDiscovery({
+        status: 'ready',
+        message: parts.length ? '' : 'AI found no clear parts. Draw a box around each visible part.',
+      });
+    }).catch(cause => {
+      if (!controller.signal.aborted) setDiscovery({
+        status: 'error',
+        message: errorText(cause, 'Could not find parts automatically. You can draw boxes by hand.'),
+      });
+    });
+    return () => controller.abort();
+  }, [orgId, datasetId, scanPhotoId, scanAttempt]);
+
   useEffect(() => {
     if (!jobActive) return;
-    const timer = setInterval(() => {
-      loadTrainingJob(orgId, datasetId).then(next => setLoaded(current => current && { ...current, job: next })).catch(() => undefined);
-    }, POLL_MS);
-    return () => clearInterval(timer);
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const latest = await loadTrainingJob(orgId, datasetId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!latest) throw new Error('Training status is temporarily unavailable.');
+        setPollError('');
+        setLoaded(current => current && { ...current, job: latest });
+      } catch (cause) {
+        if (!controller.signal.aborted) setPollError(errorText(cause, 'Could not refresh training status.'));
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, POLL_MS);
+    }
+    timer = setTimeout(poll, POLL_MS);
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [jobActive, orgId, datasetId]);
 
-  const colorOf = useCallback((name: string) => classColor(Math.max(0, names.indexOf(name))), [names]);
-
-  if (loadError) return <main className="page narrow"><ErrorBox message={loadError} onRetry={() => { setLoadError(''); setAttempt(value => value + 1); }} /></main>;
-  if (!loaded) return <main className="page narrow"><Loading label="Opening…" /></main>;
-
-  const { dataset, defect } = loaded;
-  const photo = dataset.photos[0];
+  if (loadError) return <main className="page narrow"><ErrorBox message={loadError} onRetry={() => {
+    setLoadError('');
+    setAttempt(value => value + 1);
+  }} /></main>;
+  if (!loaded) return <main className="page narrow"><Loading label="Opening project…" /></main>;
   if (!photo) return <main className="page narrow"><div className="empty">
     <h2>This project has no photo yet</h2>
-    <a className="btn dark" href="/teach">Start again</a>
+    <a className="btn dark" href="/teach">Add a reference photo</a>
   </div></main>;
 
-  const areas = marks.filter(mark => mark.kind === 'area');
-  const parts = marks.filter(mark => mark.kind === 'object');
-  const named = parts.filter(part => part.label);
-  const unnamed = parts.filter(part => !part.label && (details || !part.inner));
-  const visible = marks.filter(mark => details || !mark.inner || mark.label || mark.id === selected);
-  const current = marks.find(mark => mark.id === selected) ?? null;
+  const { dataset, defect } = loaded;
+  const visible = marks.filter(mark => details || !mark.inner || mark.label);
+  const named = marks.filter(mark => mark.label);
+  const unnamed = visible.filter(mark => !mark.label);
+  const names = [...new Set([...(dataset.classes ?? []), ...named.map(mark => mark.label!)])];
+  const colorOf = (name: string) => classColor(Math.max(0, names.indexOf(name)));
+  const groups = unnamedGroups(unnamed);
+  const current = visible.find(mark => mark.id === selected);
   const photoUrl = trainingPhotoUrl(orgId, datasetId, photo.id);
+  const finding = Boolean(scanPhotoId && (!discovery || discovery.status === 'finding'));
+  const editing = canEdit && !finding && !teaching && !jobActive;
+  const canTrain = editing && named.length > 0 && unnamed.length === 0;
+  const multiPhoto = dataset.photos.length > 1;
 
-  async function findParts() {
-    setFinding(true);
-    setFindNote('');
-    const wanted: string[] = [];
-    for (const typed of lookFor.split(/[,\n]/).map(cleanName).filter(Boolean)) {
-      const key = typed.toLowerCase();
-      if (!wanted.some(name => name.toLowerCase() === key)) wanted.push(names.find(known => known.toLowerCase() === key) ?? typed);
-    }
-    wanted.splice(20);
-    try {
-      const { parts: found, named: searched } = await suggestParts(orgId, datasetId, photo.id, wanted);
-      // Use the operator's spelling of each name, and remember new names.
-      const spelling = new Map(wanted.map(name => [name.toLowerCase(), name]));
-      for (const name of wanted) addName(name);
-      // Keep everything the operator drew or named; replace earlier unnamed suggestions.
-      const kept = marks.filter(mark => !(mark.suggested && !mark.label));
-      const fresh: Mark[] = found
-        .filter(part => !kept.some(mark => mark.kind === 'object' && overlap(mark, part) > 0.6))
-        .map(({ label, ...part }) => ({
-          id: uuid(), kind: 'object' as const, suggested: true, ...part,
-          ...(label ? { label: spelling.get(label.toLowerCase()) ?? label } : {}),
-        }));
-      setMarks([...kept, ...fresh]);
-      const shown = fresh.filter(part => !part.inner);
-      const byName = new Map<string, number>();
-      for (const part of shown) if (part.label) byName.set(part.label, (byName.get(part.label) ?? 0) + 1);
-      const namedText = [...byName].map(([name, count]) => `${count} ${name}`).join(', ');
-      const details = fresh.length > shown.length ? ` and ${fresh.length - shown.length} small details` : '';
-      setFindNote(!fresh.length ? 'No new parts found. Draw boxes by hand instead.'
-        : wanted.length && !searched ? `Found ${shown.length} parts${details}. Finding parts by name is not installed on this server, so name the rows yourself.`
-          : byName.size ? `Found ${shown.length} parts${details}. Viweb named ${namedText}. Check them: click a wrong box to rename or remove it.`
-            : `Found ${shown.length} parts${details}. Click a box to name it.`);
-      setTool('object');
-    } catch (cause) {
-      setFindNote(errorText(cause, 'Could not find parts automatically. Draw boxes by hand instead.'));
-    } finally {
-      setFinding(false);
-    }
-  }
-
-  function addName(value: string) {
-    const name = cleanName(value);
-    if (!name) return '';
-    const existing = names.find(item => item.toLowerCase() === name.toLowerCase());
-    if (existing) return existing;
-    setNames(list => [...list, name]);
-    return name;
-  }
-
-  /** Name the selected part; optionally every unnamed look-alike too. */
-  function nameSelected(name: string, alike: boolean) {
-    if (!current) return;
-    const label = addName(name);
+  function assignName(ids: string[], value: string) {
+    const clean = cleanName(value);
+    const label = names.find(name => name.toLowerCase() === clean.toLowerCase()) ?? clean;
     if (!label) return;
-    setActiveName(label);
-    setMarks(list => list.map(mark => mark.id === current.id
-      || (alike && current.group !== undefined && mark.group === current.group && mark.suggested && !mark.label)
-      ? { ...mark, kind: 'object', label } : mark));
+    setMarks(list => list.map(mark => ids.includes(mark.id) ? { ...mark, label } : mark));
     setSelected(null);
-  }
-
-  /** An unnamed box of this look-alike group that is on screen (hidden small details are left alone). */
-  const inGroup = (mark: Mark, group: number) =>
-    mark.kind === 'object' && !mark.label && mark.group === group && (details || !mark.inner);
-
-  /** Name every unnamed suggestion in a look-alike group at once. */
-  function nameGroup(group: number, name: string) {
-    const label = addName(name);
-    if (!label) return;
-    setActiveName(label);
-    setMarks(list => list.map(mark => inGroup(mark, group) ? { ...mark, label } : mark));
     setHot(null);
   }
 
-  function dropGroup(group: number) {
-    setMarks(list => list.filter(mark => !inGroup(mark, group)));
+  function removeMarks(ids: string[]) {
+    setMarks(list => list.filter(mark => !ids.includes(mark.id)));
+    setSelected(null);
     setHot(null);
   }
 
-  /** A click on a box: with quick naming on, an unnamed box (or one with another name) takes the chosen name. */
-  function clickBox(id: string | null) {
-    const mark = id ? marks.find(item => item.id === id) : null;
-    if (mark && brush && activeName && mark.kind === 'object' && mark.label !== activeName) {
-      setMarks(list => list.map(item => item.id === mark.id ? { ...item, label: activeName } : item));
-      setSelected(null);
-      return;
-    }
-    setSelected(id);
-  }
-
-  function changeMarks(next: Mark[]) {
-    // A box drawn by hand with the part tool gets the current part name.
-    setMarks(next.map(mark => mark.kind === 'object' && !mark.suggested && mark.label === undefined
-      ? { ...mark, label: activeName } : mark));
-  }
-
-  async function teach() {
-    if (teaching) return;
-    if (!areas.length && !named.length) {
-      setTeachError('Name at least one part, or draw a defect check area.');
-      return;
-    }
+  async function train() {
+    if (!canTrain || !photo || multiPhoto) return;
     setTeaching(true);
     setTeachError('');
     try {
-      const used = names.filter(name => named.some(part => part.label === name));
-      const boxes = named.map(part => ({ start: { x: part.x1, y: part.y1 }, end: { x: part.x2, y: part.y2 }, label: part.label! }));
-      const saved = await saveTrainingDataset(orgId, {
-        ...dataset,
-        classes: used,
-        class_info: Object.fromEntries(used.map(name => [name, { kind: 'object' as const, hint: '' }])),
-        photos: [{ ...photo, boxes, reviewed: boxes.length > 0 }, ...dataset.photos.slice(1)],
+      const classes = [...new Set(named.map(part => part.label!))];
+      const classInfo: Record<string, ClassInfo> = Object.fromEntries(classes.map(name => [
+        name, dataset.class_info?.[name] ?? { kind: 'object', hint: '' },
+      ]));
+      const boxes = named.map(part => ({
+        start: { x: part.x1, y: part.y1 }, end: { x: part.x2, y: part.y2 }, label: part.label,
+      }));
+      const draft = { ...dataset, classes, class_info: classInfo, photos: [{ ...photo, boxes, reviewed: true }] };
+      const saved = await saveTrainingDataset(orgId, draft);
+      setLoaded(current => current && { ...current, dataset: { ...draft, revision: saved.revision } });
+      const nextJob = await startTrainingJob(orgId, datasetId, saved.revision, {
+        ...optionsFor('fast', 'rtdetr'), version_name: 'Taught from one photo', one_shot: ONE_SHOT_DEFAULTS,
       });
-      const nextDefect = areas.length
-        ? await teachDefectCheck(orgId, datasetId, photo.id, areas.map(({ x1, y1, x2, y2 }, index) => ({
-          x1, y1, x2, y2, name: `Area ${index + 1}`,
-        })))
-        : null;
-      const nextJob = named.length
-        ? await startTrainingJob(orgId, datasetId, saved.revision, {
-          ...optionsFor('fast'), preset: 'fast', version_name: `Taught from one photo (${images} images)`,
-          one_shot: { ...ONE_SHOT_DEFAULTS, samples: images, validation_samples: Math.min(1000, Math.max(60, Math.round(images / 10))) },
-        })
-        : null;
-      setLoaded({
-        dataset: { ...dataset, revision: saved.revision, classes: used, photos: [{ ...photo, boxes }, ...dataset.photos.slice(1)] },
-        defect: nextDefect, job: nextJob,
-      });
+      setLoaded(current => current && { ...current, job: nextJob });
       setView('test');
     } catch (cause) {
-      setTeachError(errorText(cause, 'Teaching did not finish. Try again.'));
+      setTeachError(errorText(cause, 'Could not start training.'));
     } finally {
       setTeaching(false);
     }
   }
 
-  const counts = names.map(name => ({ name, count: named.filter(part => part.label === name).length }));
-  const taught = Boolean(defect || job);
   return <main className="page workspace-page teach-page">
     <header className="page-head">
-      <div><h1>{dataset.part_name}</h1><p>Taught from one photo.</p></div>
-      {taught && <div className="segmented" role="tablist" aria-label="View">
-        <button type="button" role="tab" aria-selected={view === 'mark'} className={view === 'mark' ? 'on' : ''} onClick={() => setView('mark')}>
-          <Icon name="box" /> Marks</button>
-        <button type="button" role="tab" aria-selected={view === 'test'} className={view === 'test' ? 'on' : ''} onClick={() => setView('test')}>
-          <Icon name="target" /> Test a photo</button>
-      </div>}
+      <div><h1>{dataset.part_name}</h1></div>
+      {view === 'test' && canEdit && !jobActive && <button type="button" className="btn ghost" onClick={() => setView('label')}>
+        <Icon name="tag" /> Edit labels
+      </button>}
+      {view === 'label' && (job?.status === 'succeeded' || defect) && <button type="button" className="btn ghost" disabled={teaching}
+        onClick={() => setView('test')}><Icon name="target" /> Test a photo</button>}
     </header>
-    <Steps current={view === 'test' ? 4 : teaching ? 3 : 2} />
+    <Steps current={teaching || (view === 'test' && job && job.status !== 'succeeded') ? 3 : view === 'test' ? 4 : 2} />
 
-    {view === 'mark' ? <div className="teach-columns">
+    {view === 'label' ? <div className="teach-columns">
       <section className="card teach-photo">
-        <div className="row teach-photo-bar">
-          <label className="field teach-look-for">What parts are on it? <small>(optional, separate with commas)</small>
-            <input maxLength={400} placeholder="circuit breaker, wire, bolt, fan" value={lookFor} disabled={finding}
-              onChange={event => setLookFor(event.target.value)}
-              onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void findParts(); } }} />
-          </label>
-          <button type="button" className="btn dark" disabled={finding} onClick={() => void findParts()}>
-            {finding ? <><span className="spinner" /> {lookFor.trim() ? 'Finding and naming parts… about 30 s' : 'Finding parts…'}</>
-              : <><Icon name="wand" /> {lookFor.trim() ? 'Find and name parts' : 'Find parts automatically'}</>}
-          </button>
-          {parts.some(part => part.inner) && <label className="check">
-            <input type="checkbox" checked={details} onChange={event => setDetails(event.target.checked)} /> Show small details</label>}
-        </div>
-        {findNote && <p className="small" role="status">{findNote}</p>}
-        <MarkCanvas src={photoUrl} alt="Photo to teach from" marks={visible} tool={tool} onChange={next => changeMarks([
-          ...next, ...marks.filter(mark => !visible.includes(mark)),
-        ])} onSelect={clickBox} selected={selected} colorOf={colorOf} hot={hot} onSize={setPhotoSize} />
-        <p className="small muted">{brush && activeName
-          ? <>Click a box to name it <b>{activeName}</b>. Drag on the photo to draw a box that was missed.</>
-          : 'Click a box to name or remove it. Drag on the photo to draw a box that was missed.'}</p>
+        {finding && <Loading label="Finding parts in the reference photo…" />}
+        {discovery?.status === 'error' && <ErrorBox message={discovery.message}
+          onRetry={() => setScanAttempt(value => value + 1)} />}
+        {discovery?.status === 'ready' && discovery.message && <p role="status" className="small">{discovery.message}</p>}
+        <div className="label-review-toolbar"><span><Icon name="tag" /> {named.length} labeled · {unnamed.length} to review</span>
+        {marks.some(mark => mark.inner && !mark.label) && <label className="check">
+          <input type="checkbox" checked={details} disabled={!editing} onChange={event => {
+            setDetails(event.target.checked);
+            setSelected(null);
+          }} /> Show small details
+        </label>}</div>
+        <MarkCanvas src={photoUrl} alt="Reference photo with part boxes" marks={visible}
+          onChange={editing ? next => setMarks([...next, ...marks.filter(mark => !visible.includes(mark))]) : undefined}
+          onSelect={setSelected} selected={selected} colorOf={colorOf} hot={hot} onSize={setPhotoSize} />
+        {editing && <p className="small muted">Select a box to label or remove it. Drag to mark a part the AI missed.</p>}
       </section>
-
       <aside className="stack">
-        {current && <NamePart key={current.id} mark={current} names={names} colorOf={colorOf}
-          alike={current.group === undefined ? 0 : marks.filter(mark => mark.id !== current.id && mark.suggested && !mark.label && mark.group === current.group).length}
-          onName={nameSelected}
-          onCheckArea={() => { setMarks(list => list.map(mark => mark.id === current.id ? { ...mark, kind: 'area', label: undefined } : mark)); setSelected(null); }}
-          onRemove={() => { setMarks(list => list.filter(mark => mark.id !== current.id)); setSelected(null); }}
-          onClose={() => setSelected(null)} />}
-
-        {unnamedGroups(visible).length > 0 && !current && <GroupList groups={unnamedGroups(visible)} names={names} colorOf={colorOf}
-          photoUrl={photoUrl} size={photoSize} onHot={setHot} onName={nameGroup} onDrop={dropGroup} />}
-
-        <section className="card teach-tools">
-          <h2>What should Viweb learn?</h2>
-          <div className="tool-choice" role="radiogroup" aria-label="Drawing tool">
-            <label className={`tool-option object${tool === 'object' ? ' on' : ''}`}>
-              <input type="radio" name="tool" checked={tool === 'object'} onChange={() => setTool('object')} />
-              <strong><span className="swatch object" /> Parts to find</strong>
-              <small>Name every part: wire, switch, bolt, fan… Viweb finds and counts each kind on new photos.</small>
-            </label>
-            <label className={`tool-option area${tool === 'area' ? ' on' : ''}`}>
-              <input type="radio" name="tool" checked={tool === 'area'} onChange={() => setTool('area')} />
-              <strong><span className="swatch area" /> Defect check area</strong>
-              <small>Box a surface. Anything that looks different from this photo is a defect: scratch, dent, stain.</small>
-              <b className="count">{areas.length} drawn</b>
-            </label>
-          </div>
-          {tool === 'object' && <PartNames names={names} counts={counts} active={activeName} colorOf={colorOf}
-            onActive={setActiveName} onAdd={value => setActiveName(addName(value))} />}
-          {tool === 'object' && names.length > 0 && <label className="check">
-            <input type="checkbox" checked={brush} onChange={event => setBrush(event.target.checked)} />
-            <span>Quick naming: clicking a box names it <b>{activeName || names[0]}</b></span></label>}
-          {unnamed.length > 0 && <p className="small muted"><Icon name="info" size={14} /> {unnamed.length} boxes have no name yet. They are left out of training.</p>}
-        </section>
-
-        {named.length > 0 && <section className="card teach-tools">
-          <h2>Training images to make</h2>
-          <div className="segmented block" role="radiogroup" aria-label="Training images to make">
-            {IMAGE_COUNTS.map(item => <button key={item.value} type="button" role="radio" aria-checked={images === item.value}
-              className={images === item.value ? 'on' : ''} onClick={() => setImages(item.value)}>{item.name}</button>)}
-          </div>
-          <p className="small muted">{IMAGE_COUNTS.find(item => item.value === images)?.hint} Viweb makes them from your photo by
-            moving, turning, re-lighting and re-placing the parts.</p>
-        </section>}
+        {editing && current && <NamePart key={current.id} mark={current} names={names} colorOf={colorOf}
+          alike={current.group === undefined ? 0 : unnamed.filter(mark => mark.id !== current.id && mark.group === current.group).length}
+          onName={(label, alike) => assignName(
+            [current.id, ...unnamed.filter(mark => alike && current.group !== undefined && mark.group === current.group).map(mark => mark.id)], label,
+          )}
+          onRemove={() => removeMarks([current.id])} onClose={() => setSelected(null)} />}
+        {editing && !current && groups.length > 0 && <GroupList groups={groups} names={names} photoUrl={photoUrl}
+          size={photoSize} onHot={setHot} onSelect={setSelected} onName={assignName} onDrop={removeMarks} />}
 
         <section className="card teach-go">
+          <h2>Train the detector</h2>
+          {names.length > 5 && <input type="search" aria-label="Filter classes" placeholder="Filter classes"
+            value={classSearch} onChange={event => setClassSearch(event.target.value)} />}
+          {named.length > 0 && <ul className="teach-class-counts">
+            {names.filter(name => name.toLowerCase().includes(classSearch.trim().toLowerCase())).map(name => {
+              const count = named.filter(mark => mark.label === name).length;
+              return count > 0 && <li key={name}>
+                <span className="swatch" style={{ background: colorOf(name) }} /> {name} <b>{count}</b>
+              </li>;
+            })}
+          </ul>}
           {teachError && <ErrorBox message={teachError} />}
-          <button type="button" className="btn dark large block" disabled={teaching || (!areas.length && !named.length)} onClick={() => void teach()}>
-            {teaching ? <><span className="spinner" /> Teaching…</> : <><Icon name="bolt" /> Teach Viweb</>}
-          </button>
-          <p className="small muted">
-            {named.length > 0 && `Learns ${counts.filter(item => item.count).length} kinds of parts from ${named.length} boxes. `}
-            {areas.length > 0 && 'The defect check is ready in under a minute. '}
-            {!areas.length && !named.length && 'Name at least one part first.'}
-          </p>
+          {multiPhoto ? <a className="btn" href={projectHref(orgId, datasetId, 'train')}>Train the full project</a>
+            : canEdit && <button type="button" className="btn dark large block" disabled={!canTrain} onClick={() => void train()}>
+              {teaching ? <><span className="spinner" /> Preparing dataset…</> : <><Icon name="bolt" /> Train model</>}
+            </button>}
+          {!finding && !multiPhoto && canEdit && <small className="muted">{unnamed.length > 0
+            ? `Label or remove the ${unnamed.length} remaining ${unnamed.length === 1 ? 'box' : 'boxes'}.`
+            : named.length > 0 ? 'RT-DETR trains on labeled samples generated from this photo.' : 'Mark and label at least one part.'}</small>}
         </section>
       </aside>
-    </div> : <TestView orgId={orgId} datasetId={datasetId} defect={defect} job={loaded.job} colorOf={colorOf}
-      onRemark={() => setView('mark')} />}
+    </div> : jobActive || (job && job.status !== 'succeeded') ? <section className="card teach-status" aria-live="polite">
+      <h2>{jobActive ? 'Training the detector' : 'Training stopped'}</h2>
+      <p><JobLine job={loaded.job} /></p>
+      {pollError && <ErrorBox message={pollError} />}
+      {!jobActive && defect && <button type="button" className="btn ghost" onClick={() =>
+        setLoaded(current => current && { ...current, job: null })}>Open saved surface check</button>}
+    </section> : <TestView key={job?.id ?? 'surface'} orgId={orgId} datasetId={datasetId} referenceId={photo.id}
+        defect={defect} job={loaded.job} colorOf={colorOf} />}
   </main>;
 }
 
@@ -481,7 +389,7 @@ type Group = { group: number; boxes: Mark[] };
 function unnamedGroups(marks: Mark[]): Group[] {
   const byGroup = new Map<number, Mark[]>();
   for (const mark of marks) {
-    if (mark.kind !== 'object' || mark.label || mark.group === undefined) continue;
+    if (mark.label || mark.group === undefined) continue;
     byGroup.set(mark.group, [...(byGroup.get(mark.group) ?? []), mark]);
   }
   return [...byGroup].map(([group, boxes]) => ({ group, boxes }))
@@ -499,180 +407,153 @@ function Crop({ src, box, size }: { src: string; box: Mark; size: { width: numbe
   </svg>;
 }
 
-/** Every look-alike group found on the photo: name it once and all its boxes are named. */
-function GroupList({ groups, names, colorOf, photoUrl, size, onHot, onName, onDrop }: {
-  groups: Group[]; names: string[]; colorOf: (name: string) => string; photoUrl: string;
+function GroupList({ groups, names, photoUrl, size, onHot, onSelect, onName, onDrop }: {
+  groups: Group[]; names: string[]; photoUrl: string;
   size: { width: number; height: number } | null;
-  onHot: (group: number | null) => void; onName: (group: number, name: string) => void; onDrop: (group: number) => void;
+  onHot: (group: number | null) => void; onSelect: (id: string) => void;
+  onName: (boxes: string[], name: string) => void; onDrop: (boxes: string[]) => void;
 }) {
-  const total = groups.reduce((sum, item) => sum + item.boxes.length, 0);
   return <section className="card group-list" aria-label="Name the parts">
-    <div className="row"><h2 className="spacer">Name the parts</h2><span className="chip plain">{total} boxes</span></div>
-    <p className="small muted">Parts that look the same are in one row. Type a name once and every box in that row gets it.</p>
+    <h2>Name the parts</h2>
+    <p className="small muted">Use one class for a group of matching parts, or select a crop to label it individually.</p>
     <datalist id="teach-part-names">{names.map(name => <option key={name} value={name} />)}</datalist>
     <ul>
-      {groups.map(({ group, boxes }) => <GroupRow key={group} group={group} boxes={boxes} names={names} colorOf={colorOf}
-        photoUrl={photoUrl} size={size} onHot={onHot} onName={onName} onDrop={onDrop} />)}
+      {groups.map(({ group, boxes }) => <GroupRow key={group} group={group} boxes={boxes}
+        photoUrl={photoUrl} size={size} onHot={onHot} onSelect={onSelect} onName={onName} onDrop={onDrop} />)}
     </ul>
   </section>;
 }
 
-function GroupRow({ group, boxes, names, colorOf, photoUrl, size, onHot, onName, onDrop }: {
-  group: number; boxes: Mark[]; names: string[]; colorOf: (name: string) => string; photoUrl: string;
+function GroupRow({ group, boxes, photoUrl, size, onHot, onSelect, onName, onDrop }: {
+  group: number; boxes: Mark[]; photoUrl: string;
   size: { width: number; height: number } | null;
-  onHot: (group: number | null) => void; onName: (group: number, name: string) => void; onDrop: (group: number) => void;
+  onHot: (group: number | null) => void; onSelect: (id: string) => void;
+  onName: (boxes: string[], name: string) => void; onDrop: (boxes: string[]) => void;
 }) {
   const [draft, setDraft] = useState('');
-  const what = boxes.length === 1 ? '1 box' : `${boxes.length} boxes`;
+  const ids = boxes.map(box => box.id);
+  const what = boxes.length === 1 ? '1 part' : `${boxes.length} parts`;
   return <li className="group-row" style={{ ['--group' as string]: groupHue(group) }}
-    onMouseEnter={() => onHot(group)} onMouseLeave={() => onHot(null)} onFocus={() => onHot(group)} onBlur={() => onHot(null)}>
-    <Crop src={photoUrl} box={boxes[0]} size={size} />
-    <div className="group-body">
-      <form className="row" onSubmit={event => { event.preventDefault(); if (cleanName(draft)) onName(group, draft); }}>
-        <input className="spacer" list="teach-part-names" maxLength={80} placeholder="Name: wire, switch, bolt…" value={draft}
-          onChange={event => setDraft(event.target.value)} aria-label={`Name for ${what}`} />
-        <button type="submit" className="btn dark small" disabled={!cleanName(draft)}>Name {boxes.length > 1 ? 'all' : ''}</button>
-      </form>
-      <div className="row group-meta">
-        <span className="swatch" style={{ background: 'var(--group)' }} /><small className="spacer">{what}</small>
-        {names.slice(0, 4).map(name => <button key={name} type="button" className="name-chip mini" onClick={() => onName(group, name)}>
-          <span className="swatch" style={{ background: colorOf(name) }} />{name}</button>)}
-        <button type="button" className="btn ghost small" aria-label={`Not a part: remove ${what}`} title="Not a part: remove these boxes"
-          onClick={() => onDrop(group)}><Icon name="trash" /></button>
-      </div>
+    onMouseEnter={() => onHot(group)} onMouseLeave={() => onHot(null)}
+    onFocus={() => onHot(group)} onBlur={() => onHot(null)}>
+    <div className="group-crops">
+      {boxes.map((box, index) => <button type="button" className="group-crop-button" key={box.id}
+        onClick={() => onSelect(box.id)} aria-label={`Select part ${index + 1} of ${boxes.length}`}>
+        <Crop src={photoUrl} box={box} size={size} />
+      </button>)}
     </div>
+    <form className="row group-name-form" onSubmit={event => {
+      event.preventDefault();
+      if (cleanName(draft)) onName(ids, draft);
+    }}>
+      <input className="spacer" list="teach-part-names" maxLength={80} placeholder="Class name"
+        value={draft} onChange={event => setDraft(event.target.value)} aria-label={`Class for ${what}`} />
+      <button type="submit" className="btn dark small" disabled={!cleanName(draft)}>{boxes.length > 1 ? 'Name all' : 'Name'}</button>
+      <button type="button" className="btn ghost small" aria-label={`Remove ${what}`} onClick={() => onDrop(ids)}>
+        <Icon name="trash" />
+      </button>
+    </form>
   </li>;
 }
 
-function PartNames({ names, counts, active, colorOf, onActive, onAdd }: {
-  names: string[]; counts: { name: string; count: number }[]; active: string; colorOf: (name: string) => string;
-  onActive: (name: string) => void; onAdd: (name: string) => void;
-}) {
-  const [draft, setDraft] = useState('');
-  return <div className="part-names">
-    <div className="name-chips" role="radiogroup" aria-label="Name for new boxes">
-      {names.map(name => <button key={name} type="button" role="radio" aria-checked={active === name}
-        className={`name-chip${active === name ? ' on' : ''}`} style={{ ['--chip' as string]: colorOf(name) }} onClick={() => onActive(name)}>
-        <span className="swatch" style={{ background: colorOf(name) }} />{name}<b>{counts.find(item => item.name === name)?.count ?? 0}</b>
-      </button>)}
-    </div>
-    <form className="row" onSubmit={event => { event.preventDefault(); if (cleanName(draft)) { onAdd(draft); setDraft(''); } }}>
-      <input className="spacer" maxLength={80} placeholder="New part name, e.g. Wire" value={draft} onChange={event => setDraft(event.target.value)}
-        aria-label="New part name" />
-      <button type="submit" className="btn small" disabled={!cleanName(draft)}><Icon name="plus" /> Add</button>
-    </form>
-    {names.length > 0 && <p className="small muted">New boxes you draw are named <b>{active || names[0]}</b>.</p>}
-  </div>;
-}
-
-function NamePart({ mark, names, colorOf, alike, onName, onCheckArea, onRemove, onClose }: {
+function NamePart({ mark, names, colorOf, alike, onName, onRemove, onClose }: {
   mark: Mark; names: string[]; colorOf: (name: string) => string; alike: number;
-  onName: (name: string, alike: boolean) => void; onCheckArea: () => void; onRemove: () => void; onClose: () => void;
+  onName: (name: string, alike: boolean) => void; onRemove: () => void; onClose: () => void;
 }) {
-  const [draft, setDraft] = useState('');
-  const [all, setAll] = useState(true);
+  const [draft, setDraft] = useState(mark.label ?? '');
+  const [all, setAll] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
-  const suggestions = useMemo(() => names.filter(name => name !== mark.label), [names, mark.label]);
-  return <section className="card name-part" aria-label="Name this box">
-    <div className="row"><h2 className="spacer">{mark.kind === 'area' ? 'Defect check area' : mark.label ? `Rename “${mark.label}”` : 'What is this part?'}</h2>
+  const suggestions = names.filter(name => name !== mark.label);
+  return <section className="card name-part" aria-label="Label selected part">
+    <div className="row"><h2 className="spacer">{mark.label ? `Rename “${mark.label}”` : 'Label this part'}</h2>
       <button type="button" className="btn ghost small" aria-label="Close" onClick={onClose}><Icon name="close" /></button></div>
-    {mark.kind === 'object' && <>
-      {suggestions.length > 0 && <div className="name-chips">
-        {suggestions.map(name => <button key={name} type="button" className="name-chip" onClick={() => onName(name, all)}>
-          <span className="swatch" style={{ background: colorOf(name) }} />{name}</button>)}
-      </div>}
-      <form className="row" onSubmit={event => { event.preventDefault(); if (cleanName(draft)) onName(draft, all); }}>
-        <input ref={input} className="spacer" maxLength={80} placeholder="Type a name: wire, switch, bolt, fan…" value={draft}
-          onChange={event => setDraft(event.target.value)} aria-label="Part name" />
-        <button type="submit" className="btn dark small" disabled={!cleanName(draft)}>Name it</button>
-      </form>
-      {alike > 0 && <label className="check"><input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)} />
-        Also name the {alike} parts that look the same</label>}
-    </>}
-    <div className="row">
-      {mark.kind === 'object' && <button type="button" className="btn ghost small" onClick={onCheckArea}><Icon name="target" /> Use as defect check area</button>}
-      <button type="button" className="btn ghost small" onClick={onRemove}><Icon name="trash" /> Remove box</button>
-    </div>
+    {suggestions.length > 0 && <div className="name-chips">
+      {suggestions.map(name => <button key={name} type="button" className="name-chip" onClick={() => onName(name, all)}>
+        <span className="swatch" style={{ background: colorOf(name) }} />{name}</button>)}
+    </div>}
+    <form className="row" onSubmit={event => { event.preventDefault(); if (cleanName(draft)) onName(draft, all); }}>
+      <input ref={input} className="spacer" maxLength={80} placeholder="Class name" value={draft}
+        onChange={event => setDraft(event.target.value)} aria-label="Part class" />
+      <button type="submit" className="btn dark small" disabled={!cleanName(draft)}>Save label</button>
+    </form>
+    {alike > 0 && <label className="check"><input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)} />
+      Also name the {alike} matching {alike === 1 ? 'part' : 'parts'}</label>}
+    <button type="button" className="btn ghost small" onClick={onRemove}><Icon name="trash" /> Remove box</button>
   </section>;
 }
 
-/* ---------- Test a new photo ---------- */
+type TestResult = { counts: ModelCheck | null; defects: DefectResult | null };
 
-function TestView({ orgId, datasetId, defect, job, colorOf, onRemark }: {
-  orgId: string; datasetId: string; defect: DefectCheckInfo | null; job: TrainingJob | null;
-  colorOf: (name: string) => string; onRemark: () => void;
+function TestView({ orgId, datasetId, referenceId, defect, job, colorOf }: {
+  orgId: string; datasetId: string; referenceId: string; defect: DefectCheckInfo | null; job: TrainingJob | null;
+  colorOf: (name: string) => string;
 }) {
   const [image, setImage] = useState<Blob | null>(null);
-  const [strictness, setStrictness] = useState<number>(0.5);
-  const [defects, setDefects] = useState<DefectResult | null>(null);
-  const [counts, setCounts] = useState<ModelCheck | null>(null);
+  const [strictness, setStrictness] = useState(0.5);
+  const [result, setResult] = useState<TestResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
+  const checkingRef = useRef(false);
   const url = useObjectUrl(image);
-  const partsReady = job?.status === 'succeeded';
-  const run = useRef(0);
 
-  const check = useCallback(async (photo: Blob, level: number) => {
-    const id = ++run.current;
+  async function inspect(file: Blob, sensitivity: number) {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
     setChecking(true);
+    setResult(null);
     setError('');
+    if (file instanceof File) setImage(null);
     try {
-      const [defectResult, countResult] = await Promise.all([
-        defect ? inspectDefects(orgId, datasetId, photo, level) : Promise.resolve(null),
-        partsReady && job ? previewTrainedModel(orgId, datasetId, job.id, photo, 0.5, '', true) : Promise.resolve(null),
+      const photo = file instanceof File ? await toJpeg(file) : file;
+      setImage(photo);
+      const [counts, defects] = await Promise.all([
+        job ? previewTrainedModel(orgId, datasetId, job.id, photo, 0.5, referenceId, true) : Promise.resolve(null),
+        defect ? inspectDefects(orgId, datasetId, photo, sensitivity) : Promise.resolve(null),
       ]);
-      if (id !== run.current) return;
-      setDefects(defectResult);
-      setCounts(countResult);
+      if ((job && !counts?.decision) || (defect && !defects?.decision)) {
+        throw new Error('The inspection did not return a complete result.');
+      }
+      setResult({ counts, defects });
     } catch (cause) {
-      if (id === run.current) setError(errorText(cause, 'Could not check this photo.'));
+      setError(errorText(cause, 'Could not inspect this photo.'));
     } finally {
-      if (id === run.current) setChecking(false);
+      checkingRef.current = false;
+      setChecking(false);
     }
-  }, [defect, partsReady, job, orgId, datasetId]);
-
-  useEffect(() => { if (image) void check(image, strictness); }, [image, strictness, check]);
-
-  async function pick(file: File) {
-    try { setImage(await toJpeg(file)); } catch { setError('That file is not a photo Viweb can read.'); }
   }
 
-  const failed = defects?.decision === 'FAIL' || counts?.decision === 'FAIL';
-  const decided = Boolean(defects || counts);
-  const overlays: Overlay[] = [
-    ...(defects?.defects ?? []).map(({ x1, y1, x2, y2 }) => ({ kind: 'defect' as const, label: 'Defect', x1, y1, x2, y2 })),
-    ...(counts?.detections ?? []).map(({ label, x1, y1, x2, y2 }) => ({ kind: 'found' as const, label, color: colorOf(label), x1, y1, x2, y2 })),
-  ];
+  const counts = result?.counts;
+  const defects = result?.defects;
+  const decision = counts?.decision === 'FAIL' || defects?.decision === 'FAIL' ? 'FAIL' : counts?.decision ?? defects?.decision;
   const kinds = counts ? [...new Set([...Object.keys(counts.expected), ...Object.keys(counts.found)])] : [];
-  const wrong = kinds.filter(kind => (counts!.found[kind] ?? 0) !== (counts!.expected[kind] ?? 0));
+  const overlays: Overlay[] = [
+    ...(counts?.detections ?? []).map(({ label, confidence, x1, y1, x2, y2 }) => ({
+      kind: 'found' as const, label: `${label} ${Math.round(confidence * 100)}%`, color: colorOf(label), x1, y1, x2, y2,
+    })),
+    ...(defects?.defects ?? []).map(({ x1, y1, x2, y2 }) => ({ kind: 'defect' as const, label: 'Defect', x1, y1, x2, y2 })),
+  ];
 
   return <div className="teach-columns">
     <section className="card teach-photo">
-      {url ? <MarkCanvas src={url} alt="Photo being checked" marks={[]} tool={null} overlays={overlays} heatmap={defects?.heatmap} />
-        : <div className="teach-drop"><Icon name="image" size={40} /><p>Add a photo to check it.</p></div>}
-      <PhotoPicker label={image ? 'Check another photo' : 'Choose or take a photo'} onPick={file => void pick(file)} compact={Boolean(image)} />
+      {url && <MarkCanvas src={url} alt="Inspection photo with detected parts" marks={[]} overlays={overlays} heatmap={defects?.heatmap} />}
+      <PhotoPicker label={image ? 'Upload another photo' : 'Upload test photo'} busy={checking}
+        onPick={file => void inspect(file, strictness)} />
     </section>
     <aside className="stack">
-      <section className={`card verdict ${!decided ? '' : failed ? 'fail' : 'pass'}`} aria-live="polite">
-        {checking ? <p><span className="spinner" /> Checking…</p>
-          : !decided ? <p className="muted">The result appears here.</p>
-            : <>
-              <strong>{failed ? 'FAIL' : 'PASS'}</strong>
-              {wrong.map(kind => <p key={kind} className="reason">
-                {kind}: {counts!.found[kind] ?? 0} of {counts!.expected[kind] ?? 0} found</p>)}
-              <ul>
-                {defects && <li>{defects.defects.length
-                  ? <><Icon name="alert" size={14} /> {defects.defects.length} {defects.defects.length === 1 ? 'defect' : 'defects'} found</>
-                  : <><Icon name="check" size={14} /> No defects</>}</li>}
-              </ul>
-            </>}
-        {error && <ErrorBox message={error} />}
+      <section className={`card verdict${decision ? ` ${decision.toLowerCase()}` : ''}`} aria-live="polite">
+        {checking ? <Loading label="Checking the photo…" />
+          : decision ? <>
+            <strong>{decision}</strong>
+            {counts && <p>{counts.decision === 'PASS' ? 'All expected part counts match.' : 'One or more part counts differ from the reference.'}</p>}
+            {defects && <p>{defects.decision === 'PASS' ? 'Surface check passed.' : 'Surface check found a defect.'}</p>}
+          </> : !error && <p className="muted">Capture or upload a new photo to check it.</p>}
+        {error && <ErrorBox message={error} onRetry={image && !checking ? () => void inspect(image, strictness) : undefined} />}
       </section>
 
       {counts && kinds.length > 0 && <section className="card teach-status">
         <h2>Parts found</h2>
-        <table className="part-counts"><thead><tr><th>Part</th><th>Found</th><th>Expected</th></tr></thead><tbody>
+        <table className="part-counts"><thead><tr><th>Class</th><th>Found</th><th>Expected</th></tr></thead><tbody>
           {kinds.map(kind => {
             const found = counts.found[kind] ?? 0;
             const expected = counts.expected[kind] ?? 0;
@@ -684,37 +565,28 @@ function TestView({ orgId, datasetId, defect, job, colorOf, onRemark }: {
         </tbody></table>
       </section>}
 
-      {defect && <section className="card teach-strict">
-        <h2>Defect strictness</h2>
-        <div className="segmented block" role="radiogroup" aria-label="Defect strictness">
-          {STRICTNESS.map(level => <button key={level.name} type="button" role="radio" aria-checked={strictness === level.value}
-            className={strictness === level.value ? 'on' : ''} onClick={() => setStrictness(level.value)}>{level.name}</button>)}
-        </div>
-        <p className="small muted">{STRICTNESS.find(level => level.value === strictness)?.hint}</p>
+      {defect && <section className="card teach-status">
+        <label className="field">Surface check sensitivity
+          <select disabled={checking} value={strictness} onChange={event => {
+            const sensitivity = Number(event.target.value);
+            setStrictness(sensitivity);
+            if (image) void inspect(image, sensitivity);
+          }}>
+            <option value={0.3}>Relaxed</option><option value={0.5}>Normal</option><option value={0.75}>Strict</option>
+          </select>
+        </label>
       </section>}
-
-      <section className="card teach-status">
-        <h2>What Viweb checks</h2>
-        <ul>
-          <li>{defect ? <><Icon name="check" size={14} /> Defects in {defect.areas.length} {defect.areas.length === 1 ? 'area' : 'areas'}</>
-            : <span className="muted">No defect check areas</span>}</li>
-          <li><JobLine job={job} /></li>
-        </ul>
-        <button type="button" className="btn ghost small" onClick={onRemark}><Icon name="box" /> Change marks and teach again</button>
-        <p className="small muted">Wrong results on a new setup? Add that photo in Projects, fix the boxes and train again.</p>
-      </section>
     </aside>
   </div>;
 }
 
 function JobLine({ job }: { job: TrainingJob | null }) {
-  if (!job) return <span className="muted">No parts to find</span>;
-  const samples = job.options?.one_shot?.samples;
-  if (job.status === 'succeeded') return <><Icon name="check" size={14} /> Finding and counting parts</>;
-  if (job.status === 'failed') return <span className="bad"><Icon name="alert" size={14} /> Learning the parts failed{job.error ? `: ${job.error}` : ''}</span>;
-  if (job.status === 'cancelled') return <span className="muted">Learning the parts was stopped</span>;
+  if (!job) return null;
+  if (job.status === 'failed') return <span className="bad">{job.error || 'Training failed. Check the labels and try again.'}</span>;
+  if (job.status === 'cancelled') return <span className="muted">Training was cancelled.</span>;
+  if (job.status === 'queued') return <>Waiting for the training worker…</>;
   const { epoch = 0, epochs, phase } = job.progress ?? {};
-  const pct = epochs ? Math.round(100 * epoch / epochs) : 0;
-  const stage = !phase || phase === 'preparing' ? `Making ${samples ? samples.toLocaleString() : ''} training images` : 'Learning the parts';
-  return <><span className="spinner" /> {stage}… {pct ? `${pct}%` : ''}</>;
+  const stage = phase === 'learning' ? 'Learning to detect the labeled parts' : phase === 'checking'
+    ? 'Evaluating the model' : 'Generating the training dataset';
+  return <><span className="spinner" /> {stage}… {epochs && epoch > 0 ? `Pass ${epoch} of ${epochs}` : ''}</>;
 }

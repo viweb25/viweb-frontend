@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { TrainingOptions } from '../../../services/api/trainingDatasets';
+import type { DetectionEngine, TrainingOptions } from '../../../services/api/trainingDatasets';
 import { Icon, type IconName } from '../../../ui/Icon';
 import { classColor } from '../../../ui/common';
 
@@ -36,14 +36,22 @@ const BASE: TrainingOptions = {
   iou: .7, max_det: 300, save_period: 0, max_minutes: 180,
 };
 
-export function optionsFor(preset: Preset): TrainingOptions {
-  return { ...BASE, ...PRESETS[preset].values, preset };
+const RTDETR_PRESETS: Record<Preset, Partial<TrainingOptions>> = {
+  fast: { epochs: 12, imgsz: 320, patience: 5, max_minutes: 60 },
+  balanced: { epochs: 24, imgsz: 512, patience: 8, max_minutes: 180 },
+  accurate: { epochs: 40, imgsz: 640, patience: 12, max_minutes: 240 },
+};
+
+export function optionsFor(preset: Preset, engine: DetectionEngine = 'yolo'): TrainingOptions {
+  return engine === 'rtdetr'
+    ? { ...BASE, ...RTDETR_PRESETS[preset], engine, preset, optimizer: 'AdamW', batch: 4, lr0: 0.0001, weight_decay: 0.0001 }
+    : { ...BASE, ...PRESETS[preset].values, engine, preset };
 }
 
 /** True when the options differ from the preset (ignoring name and notes). */
 export function isCustomized(options: TrainingOptions, preset: Preset) {
   const strip = (value: TrainingOptions) => JSON.stringify({ ...value, version_name: '', notes: '', preset: '' });
-  return strip(options) !== strip(optionsFor(preset));
+  return strip(options) !== strip(optionsFor(preset, options.engine));
 }
 
 /** A readable problem with the options, or '' when they can be sent. */
@@ -97,6 +105,7 @@ const RUN_LIMITS = [
 ];
 
 export function RunSettings({ options, set }: { options: TrainingOptions; set: SetOption }) {
+  const rtdetr = options.engine === 'rtdetr';
   return <section className="card workspace-panel run-settings">
     <div><h2>Training settings</h2><p className="muted">Start with a preset, then adjust what matters for this run.</p></div>
     <label className="field">Model version name
@@ -115,15 +124,15 @@ export function RunSettings({ options, set }: { options: TrainingOptions; set: S
         </select>
         <small>A larger image can help if the label covers very little of the photo.</small>
       </label>
-      <label className="field">Model size
+      {!rtdetr && <label className="field">Model size
         <select value={options.model_size} onChange={event => set('model_size', event.target.value as TrainingOptions['model_size'])}>
           <option value="n">Nano</option><option value="s">Small</option><option value="m">Medium</option>
           <option value="l">Large</option><option value="x">Extra large</option>
         </select>
         <small>A larger model needs more time and memory.</small>
-      </label>
+      </label>}
     </div>
-    <div className="fields run-adjustments">
+    {!rtdetr && <><div className="fields run-adjustments">
       <label className="check"><input type="checkbox" checked={options.fliplr > 0}
         onChange={event => set('fliplr', event.target.checked ? 0.5 : 0)} /> Use mirrored photos during training</label>
       <label className="field">Brightness variety ({Math.round(options.hsv_v * 100)}%)
@@ -138,7 +147,7 @@ export function RunSettings({ options, set }: { options: TrainingOptions; set: S
       <button type="button" className="btn ghost small" onClick={() => { set('fliplr', 0); set('hsv_v', .15); }}>
         Apply photo adjustments
       </button>
-    </details>
+    </details></>}
   </section>;
 }
 

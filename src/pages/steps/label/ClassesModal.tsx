@@ -5,6 +5,7 @@ import { Icon } from '../../../ui/Icon';
 import { KindBadge } from '../../../ui/KindBadge';
 import { LABEL_EXAMPLE } from '../../../ui/inspectionExample';
 import { KIND_LABEL, Modal, colorFor } from '../../../ui/common';
+import { MAX_CLASSES } from '../../project/useProject';
 import type { ClassEdit, Project } from '../../project/useProject';
 
 const KIND_HELP: Record<ClassKind, string> = {
@@ -21,6 +22,7 @@ export function ClassesModal({ project, onClose }: { project: Project; onClose: 
     }))
     : [{ name: '', kind: 'object', hint: '' }]);
   const [error, setError] = useState('');
+  const [bulk, setBulk] = useState('');
   const empty = rows.every(row => !row.name.trim() && !row.original);
 
   function update(position: number, change: Partial<ClassEdit>) {
@@ -38,6 +40,30 @@ export function ClassesModal({ project, onClose }: { project: Project; onClose: 
     const problem = project.applyClasses(rows);
     if (problem) setError(problem);
     else onClose();
+  }
+
+  function addNames() {
+    const named = rows.filter(row => row.name.trim() || row.original);
+    const existing = new Set(named.map(row => row.name.trim().toLowerCase()));
+    const names = bulk.split(/[,\n]/).map(name => name.trim()).filter(Boolean);
+    if (names.some(name => name.length > 80)) {
+      setError('Class names can be up to 80 characters.');
+      return;
+    }
+    const additions: ClassEdit[] = [];
+    for (const name of names) {
+      if (existing.has(name.toLowerCase())) continue;
+      existing.add(name.toLowerCase());
+      additions.push({ name, kind: 'object', hint: '' });
+    }
+    if (named.length + additions.length > MAX_CLASSES) {
+      setError(`A dataset can have up to ${MAX_CLASSES} classes.`);
+      return;
+    }
+    if (!additions.length) return;
+    setRows([...named, ...additions]);
+    setBulk('');
+    setError('');
   }
 
   return <Modal title="What should the model learn?" wide onClose={onClose}
@@ -77,10 +103,18 @@ export function ClassesModal({ project, onClose }: { project: Project; onClose: 
       </div>)}
     </div>
     <div className="row">
-      <button type="button" className="btn ghost small" onClick={() => setRows(current => [...current, { name: '', kind: 'object', hint: '' }])}>
+      <button type="button" className="btn ghost small" disabled={rows.length >= MAX_CLASSES}
+        onClick={() => setRows(current => [...current, { name: '', kind: 'object', hint: '' }])}>
         <Icon name="plus" /> Add a class</button>
       <span className="small muted">Renaming a class keeps its boxes. Removing it deletes its boxes.</span>
     </div>
+    <details className="bulk-classes">
+      <summary>Add several classes</summary>
+      <label className="field">Class names, separated by commas or new lines
+        <textarea rows={3} value={bulk} onChange={event => setBulk(event.target.value)} />
+      </label>
+      <button type="button" className="btn ghost small" disabled={!bulk.trim()} onClick={addNames}>Add names</button>
+    </details>
     <div className="tip-box small">
       <Icon name="lightbulb" /><span>Use the same name for the same thing in every photo. Spaces and capital letters are fine. Mark visible problems as <b>Defect</b>.</span>
     </div>

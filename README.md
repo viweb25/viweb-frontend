@@ -20,16 +20,24 @@ docker compose up -d --build
 docker compose logs --tail=50 frontend
 ```
 
-Open the dashboard HTTPS URL. Sign in with the staging owner, check the catalogue,
-allow camera access, and sign out. Browser API calls use the dashboard's origin.
-Caddy sends the allowed requests over HTTPS to the AI server, so the existing
-same-origin login and host-only cookie work across the two deployments.
+Open the dashboard HTTPS URL and sign in. Create a project, upload a photo, and
+open Inspection programs and Results and review to check the hosted routes.
+Browser API calls use the dashboard's origin. Caddy sends allowed requests over
+HTTPS to the AI server, preserving the same-origin session across the two deployments.
 
 This deployment targets a static frontend with a server-side reverse proxy. A
 static-only host must support an equivalent server-side rewrite that can keep the
 gateway key private. Use the backend's exact proxy policy for allowed routes.
 
 ## Using Vision Studio
+
+Choose **Teach from one photo** for a single reference photo. Capture or upload one
+good assembly and Vision Studio will mark candidate parts and show their crops.
+Assign a class to each part or group, remove unwanted boxes, and draw any missing
+boxes. **Train model** prepares the reviewed labels and fine-tunes Hugging Face
+RT-DETR R18. When
+training finishes, capture or upload a new photo to see detected classes, counts,
+and a pass or fail decision against the reference.
 
 1. Open the dashboard and choose **Sign up**. Enter a workspace name, email and a
    password of at least 15 characters. You land on **Projects**.
@@ -38,17 +46,20 @@ gateway key private. Use the backend's exact proxy policy for allowed routes.
    color and a number key for labeling.
 3. Every project walks through five steps shown in the top bar:
    - **Upload**: drop photos (up to 200). Duplicates are skipped and blurry photos flagged.
+     Dataset details include production line, station, part number, revision,
+     camera, lighting, capture batch, and shift.
    - **Label**: choose a class (keys 1-9), drag a box around each object, press Enter
      for the next photo, or E for "Nothing here". Changes save automatically.
      After a first model exists, **Auto-label** suggests boxes.
-   - **Train**: pick Fast, Balanced (recommended) or Most accurate and press
-     **Start training**. **Advanced settings** exposes dataset split, model size,
-     hyperparameters, loss weights, augmentation, thresholds and checkpoints.
+   - **Train**: select RT-DETR R18 or YOLO 11, choose a preset and press
+     **Start training**. YOLO also offers expert controls for augmentation,
+     loss weights and optimization.
      The progress screen shows percent done, plain-language stages and a
      Low / OK / Good / Great quality bar. Training continues if the page is closed.
    - **Test**: upload a photo or use a live camera. Choose **Find and count** or
      **Pass / fail check** against a good training photo, and adjust confidence.
-   - **Use**: download best.pt / last.pt, copy a Python snippet, or open **Inspect**.
+   - **Use**: download the RT-DETR ZIP bundle or YOLO weights, copy a Python
+     snippet, or open **Inspect**.
 4. **Inspect** (top menu) checks parts with any trained model from a photo or camera.
    **Workspace** lists team members and lets you switch workspaces or sign out.
 
@@ -79,11 +90,12 @@ npm exec -- playwright install chromium
 npm run test:e2e
 ```
 
-The test builds the business API and applies the database migrations from the sibling
-checkouts. It starts a temporary PostgreSQL instance, uses deterministic HTTP inference,
-and verifies sign-in, operator inspection, saved review, and workspace isolation.
-The test project and its volumes are removed on exit. It uses loopback ports 3100
-(web) and 8100 (API), which can be changed with `VIWEB_SMOKE_WEB_PORT` and
+The test builds both gateways and the business API, applies the sibling database
+migrations and uses deterministic HTTP inference. It exercises sign-in, photo
+uploads, training requests, operator inspections, review and workspace isolation
+through the production Caddyfiles over loopback HTTP. The test project and its
+volumes are removed on exit. It uses loopback ports 3100 (frontend) and 8100
+(backend gateway), which can be changed with `VIWEB_SMOKE_WEB_PORT` and
 `VIWEB_SMOKE_API_PORT`. A local Chromium executable can be selected with
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
 

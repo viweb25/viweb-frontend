@@ -59,7 +59,7 @@ export function Dashboard() {
   }, [anyTraining]);
 
   const visible = useMemo(() => (projects ?? []).filter(project => {
-    const text = `${project.part_name} ${project.classes.join(' ')}`.toLowerCase();
+    const text = [project.part_name, ...project.classes, ...Object.values(project.capture_context ?? {})].join(' ').toLowerCase();
     if (query && !text.includes(query.toLowerCase())) return false;
     const ready = project.model_count > 0;
     return filter === 'all' || (filter === 'ready' ? ready : !ready);
@@ -99,10 +99,10 @@ export function Dashboard() {
 
     <section className="stack">
       <div className="page-head">
-        <h2>Project library</h2>
+        <h2>Dataset library</h2>
         <div className="toolbar">
           <label className="input-icon"><Icon name="zoomIn" /><span className="sr-only">Search projects</span>
-            <input className="input" type="search" placeholder="Search projects or classes" value={query}
+            <input className="input" type="search" placeholder="Search datasets, classes or stations" value={query}
               onChange={event => setQuery(event.target.value)} /></label>
           <div className="seg" role="group" aria-label="Filter projects">
             {([['all', 'All'], ['progress', 'In progress'], ['ready', 'Model ready']] as const).map(([value, label]) =>
@@ -150,7 +150,7 @@ function ProjectCard({ orgId, project, onDelete }: { orgId: string; project: Pro
         <span className="project-icon"><Icon name="layers" /></span>
         <div style={{ minWidth: 0, flex: 1, paddingRight: onDelete ? '2rem' : 0 }}>
           <h3 title={project.part_name}>{project.part_name}</h3>
-          <div className="project-meta">Updated {timeAgo(project.updated_at)}</div>
+          <div className="project-meta">{project.capture_context?.station ? `${project.capture_context.station} · ` : ''}Updated {timeAgo(project.updated_at)}</div>
         </div>
       </div>
       <div className="classes">

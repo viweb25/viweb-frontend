@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  cancelTrainingJob, checkpointUrl, loadTrainingJob, startTrainingJob, type TrainingJob, type TrainingOptions,
+  cancelTrainingJob, checkpointUrl, loadTrainingJob, startTrainingJob, type DetectionEngine, type TrainingJob, type TrainingOptions,
 } from '../../services/api/trainingDatasets';
 import { Icon, type IconName } from '../../ui/Icon';
 import {
@@ -84,21 +84,22 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
     previousOptions?.one_shot || project.photos.length < MIN_PHOTOS_TO_TRAIN ? 'one_shot' : 'standard');
   const [oneShot, setOneShot] = useState(() => previousOptions?.one_shot ?? ONE_SHOT_DEFAULTS);
   const [preset, setPreset] = useState<Preset>(() => mode === 'one_shot' ? 'fast' : 'balanced');
-  const [options, setOptions] = useState<TrainingOptions>(() => optionsFor(preset));
+  const [options, setOptions] = useState<TrainingOptions>(() => optionsFor(preset, previousOptions ? previousOptions.engine ?? 'yolo' : 'rtdetr'));
   const [advanced, setAdvanced] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   const toast = useToast();
   const customized = isCustomized(options, preset);
+  const engine = options.engine ?? 'yolo';
   const blocked = mode === 'one_shot' ? project.oneShotBlockedReason : project.blockedReason;
 
   function set<K extends keyof TrainingOptions>(key: K, value: TrainingOptions[K]) {
     setOptions(current => ({ ...current, [key]: value }));
   }
 
-  function choose(next: Preset) {
+  function choose(next: Preset, detector: DetectionEngine = engine) {
     setPreset(next);
-    setOptions(current => ({ ...optionsFor(next), version_name: current.version_name, notes: current.notes }));
+    setOptions(current => ({ ...optionsFor(next, detector), version_name: current.version_name, notes: current.notes }));
   }
 
   async function start() {
@@ -132,7 +133,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
         const savedPreset = previousOptions.preset;
         const nextPreset = savedPreset === 'fast' || savedPreset === 'accurate' ? savedPreset : 'balanced';
         setPreset(nextPreset);
-        setOptions({ ...optionsFor(nextPreset), ...previousOptions, version_name: '', notes: '' });
+        setOptions({ ...optionsFor(nextPreset, previousOptions.engine), ...previousOptions, version_name: '', notes: '' });
         setMode(previousOptions.one_shot ? 'one_shot' : 'standard');
         if (previousOptions.one_shot) setOneShot(previousOptions.one_shot);
       }}><Icon name="copy" /> Use last run’s settings</button>}
@@ -140,17 +141,28 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
 
     <div className="workspace-columns train-columns">
       <fieldset className="stack training-controls" disabled={starting || !project.canEdit}>
+        <section className="card workspace-panel">
+          <h2>Detector</h2>
+          <div className="presets detector-options" role="radiogroup" aria-label="Detector architecture">
+            <label className="preset-option"><input type="radio" name="detector" checked={engine === 'rtdetr'}
+              onChange={() => choose(preset, 'rtdetr')} /><span className="workspace-icon"><Icon name="cpu" /></span>
+              <strong>RT-DETR R18</strong><small>Hugging Face · trains on your labels</small></label>
+            <label className="preset-option"><input type="radio" name="detector" checked={engine === 'yolo'}
+              onChange={() => choose(preset, 'yolo')} /><span className="workspace-icon"><Icon name="target" /></span>
+              <strong>YOLO 11</strong><small>Ultralytics · classic presets and controls</small></label>
+          </div>
+        </section>
         <section className="card workspace-panel"><ModePicker mode={mode} onChoose={next => {
           setMode(next);
           if (!customized) choose(next === 'one_shot' ? 'fast' : 'balanced');
         }} /></section>
         {mode === 'one_shot' && <OneShotPanel value={oneShot} onChange={setOneShot} />}
-        <section className="card workspace-panel"><SpeedPicker preset={preset} onChoose={choose} /></section>
+        <section className="card workspace-panel"><SpeedPicker preset={preset} engine={engine} onChoose={choose} /></section>
         <RunSettings options={options} set={set} />
-        <button type="button" className="btn ghost" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>
+        {engine === 'yolo' && <button type="button" className="btn ghost" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>
           <Icon name="sliders" /> {advanced ? 'Hide expert settings' : 'Show expert settings'} <Icon name={advanced ? 'chevronDown' : 'chevron'} />
-        </button>
-        {advanced && <AdvancedSettings options={options} set={set} labels={project.labels} customized={customized}
+        </button>}
+        {engine === 'yolo' && advanced && <AdvancedSettings options={options} set={set} labels={project.labels} customized={customized}
           onReset={() => choose(preset)} />}
       </fieldset>
       <aside className="stack">
@@ -158,6 +170,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
           <div className="row"><h2 className="spacer">Run summary</h2>
             <span className="chip plain">{customized ? 'Custom settings' : 'Preset settings'}</span></div>
           <dl className="workspace-list">
+            <div><dt>Architecture</dt><dd>{engine === 'rtdetr' ? 'RT-DETR R18' : 'YOLO 11'}</dd></div>
             <div><dt>Reviewed photos</dt><dd>{project.reviewed} of {project.photos.length}</dd></div>
             <div><dt>Labels</dt><dd>{project.labels.length}</dd></div>
             {mode === 'one_shot' ? <div><dt>Generated samples</dt>
@@ -246,7 +259,10 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
       </div>
     </section>
 
-    <section className="card quality" aria-label="Model quality">
+    {job.engine === 'rtdetr' ? done && job.evaluation?.validation_loss !== undefined && <section className="card quality" aria-label="Validation loss">
+      <header><h2>Validation loss</h2><b>{job.evaluation.validation_loss.toFixed(3)}</b></header>
+      <p>Test detections and pass/fail behavior on fresh station photos.</p>
+    </section> : <section className="card quality" aria-label="Model quality">
       <header><h2>{done ? 'How good is it?' : 'How good is it so far?'}</h2>
         {score !== null && <b>{QUALITY[qualityBand(score)]}</b>}</header>
       {score === null ? <p className="muted">{active ? 'A score appears soon.' : 'No score is available for this run.'}</p> : <>
@@ -258,7 +274,7 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
         <div className="q-labels">{QUALITY.map((label, index) => <span key={label} className={index === qualityBand(score) ? 'on' : ''}>{label}</span>)}</div>
         <p className="muted small">{active ? 'Still improving.' : 'Measured on photos it never studied.'}</p>
       </>}
-    </section>
+    </section>}
 
     {error && <ErrorBox message={error} />}
     {confirmStop && <div className="alert" role="alertdialog" aria-label="Confirm stop">
@@ -287,8 +303,11 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
       <dl className="metrics">
         <div className="metric"><dt>Status</dt><dd style={{ fontSize: '1rem', textTransform: 'capitalize' }}>{job.status}</dd></div>
         <div className="metric"><dt>Round</dt><dd>{epoch || '—'}{epochs ? ` / ${epochs}` : ''}</dd></div>
-        <div className="metric"><dt>Overall score</dt><dd>{percent(score, 1)}</dd></div>
-        {job.evaluation && <>
+        {job.engine === 'rtdetr' ? <>
+          {job.evaluation?.validation_loss !== undefined && <div className="metric"><dt>Validation loss</dt><dd>{job.evaluation.validation_loss.toFixed(3)}</dd></div>}
+          {job.evaluation?.test_loss !== undefined && <div className="metric"><dt>Test loss</dt><dd>{job.evaluation.test_loss.toFixed(3)}</dd></div>}
+        </> : <div className="metric"><dt>Overall score</dt><dd>{percent(score, 1)}</dd></div>}
+        {job.engine !== 'rtdetr' && job.evaluation && <>
           <div className="metric" title="Of the parts it finds, how many are right"><dt>Right when it finds</dt><dd>{percent(precision, 1)}</dd></div>
           <div className="metric" title="Of the parts that are there, how many it finds"><dt>Finds what is there</dt><dd>{percent(recall, 1)}</dd></div>
           {f1 !== undefined && <div className="metric"><dt>Balance</dt><dd>{percent(f1, 1)}</dd></div>}
@@ -296,12 +315,13 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
       </dl>
       <div className="table-wrap"><table className="data"><tbody>
         <tr><th scope="row">Version</th><td>{job.version_name || '—'}</td></tr>
+        <tr><th scope="row">Architecture</th><td>{job.engine === 'rtdetr' ? 'RT-DETR R18' : 'YOLO 11'}</td></tr>
         <tr><th scope="row">Started</th><td>{new Date(job.created_at).toLocaleString()}</td></tr>
         {job.finished_at && <tr><th scope="row">Finished</th><td>{new Date(job.finished_at).toLocaleString()}</td></tr>}
         <tr><th scope="row">Photo set version</th><td>{job.dataset_revision}</td></tr>
         {job.options && <tr><th scope="row">Settings</th><td>
           {job.options.preset && job.options.preset !== 'custom' ? `${job.options.preset} preset · ` : ''}
-          {MODEL_SIZE[job.options.model_size ?? 'n']} model · {job.options.imgsz}px photos · {job.options.epochs} rounds
+          {job.engine !== 'rtdetr' && `${MODEL_SIZE[job.options.model_size ?? 'n']} model · `}{job.options.imgsz}px photos · {job.options.epochs} rounds
         </td></tr>}
         {job.notes && <tr><th scope="row">Notes</th><td>{job.notes}</td></tr>}
       </tbody></table></div>

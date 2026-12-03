@@ -26,14 +26,6 @@ function endpoint(orgId: string, datasetId: string) {
   return `/api/v1/organisations/${orgId}/training-datasets/${datasetId}/defect-check`;
 }
 
-export function teachDefectCheck(orgId: string, datasetId: string, photoId: string, areas: CheckArea[]) {
-  return request<DefectCheckInfo>(endpoint(orgId, datasetId), {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ photo_id: photoId, areas }),
-  });
-}
-
 export function loadDefectCheck(orgId: string, datasetId: string, signal?: AbortSignal) {
   return get<DefectCheckInfo | null>(endpoint(orgId, datasetId), signal);
 }
@@ -61,12 +53,12 @@ export type PartSuggestion = {
  * Box every part on a project photo. With `names` the parts matching a name are also
  * found by name and come back labelled (about 30 s on a server without a GPU).
  */
-export function suggestParts(orgId: string, datasetId: string, photoId: string, names: string[] = []) {
+export function suggestParts(orgId: string, datasetId: string, photoId: string, names: string[] = [], signal?: AbortSignal) {
   const query = new URLSearchParams();
   for (const name of names) query.append('names', name);
   const search = names.length ? `?${query}` : '';
   return request<{ parts: PartSuggestion[]; groups: number; named?: boolean }>(
     `/api/v1/organisations/${orgId}/training-datasets/${datasetId}/photos/${photoId}/part-suggestions${search}`,
-    { method: 'POST' },
+    { method: 'POST', signal },
   );
 }

@@ -12,11 +12,12 @@ import { DemoTester, ModelTester, versionName } from './ModelTester';
 export function Inspect() {
   const { searchParams } = new URL(useLocation(), window.location.origin);
   const project = searchParams.get('project') ?? '';
-  return <InspectionWorkspace key={project} initialProject={project} />;
+  const trained = searchParams.get('mode') === 'trained' || Boolean(project);
+  return <InspectionWorkspace key={`${project}/${trained}`} initialProject={project} trained={trained} />;
 }
 
-function InspectionWorkspace({ initialProject }: { initialProject: string }) {
-  const [mode, setMode] = useState<'demo' | 'trained'>(() => initialProject ? 'trained' : 'demo');
+function InspectionWorkspace({ initialProject, trained }: { initialProject: string; trained: boolean }) {
+  const [mode, setMode] = useState<'demo' | 'trained'>(() => trained ? 'trained' : 'demo');
 
   return <main className="page wide">
     <PageHeader title="Quick check" breadcrumbs={[{ label: 'AI development' }, { label: 'Quick check' }]}
