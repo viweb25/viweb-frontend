@@ -102,6 +102,16 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
     setOptions(current => ({ ...optionsFor(next, detector), version_name: current.version_name, notes: current.notes }));
   }
 
+  /** Switch detector, keeping the photo split and limits that do not depend on it. */
+  function chooseEngine(detector: DetectionEngine) {
+    setOptions(current => ({
+      ...optionsFor(preset, detector),
+      version_name: current.version_name, notes: current.notes,
+      validation_percent: current.validation_percent, test_percent: current.test_percent,
+      seed: current.seed, min_box_px: current.min_box_px, max_minutes: current.max_minutes,
+    }));
+  }
+
   async function start() {
     if (starting || blocked || !project.canEdit) return;
     const problem = optionsProblem(options) || (mode === 'one_shot' ? oneShotProblem(oneShot) : '');
@@ -145,10 +155,10 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
           <h2>Detector</h2>
           <div className="presets detector-options" role="radiogroup" aria-label="Detector architecture">
             <label className="preset-option"><input type="radio" name="detector" checked={engine === 'rtdetr'}
-              onChange={() => choose(preset, 'rtdetr')} /><span className="workspace-icon"><Icon name="cpu" /></span>
+              onChange={() => chooseEngine('rtdetr')} /><span className="workspace-icon"><Icon name="cpu" /></span>
               <strong>RT-DETR R18</strong><small>Hugging Face · trains on your labels</small></label>
             <label className="preset-option"><input type="radio" name="detector" checked={engine === 'yolo'}
-              onChange={() => choose(preset, 'yolo')} /><span className="workspace-icon"><Icon name="target" /></span>
+              onChange={() => chooseEngine('yolo')} /><span className="workspace-icon"><Icon name="target" /></span>
               <strong>YOLO 11</strong><small>Ultralytics · classic presets and controls</small></label>
           </div>
         </section>
