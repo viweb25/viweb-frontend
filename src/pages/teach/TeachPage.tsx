@@ -10,8 +10,12 @@ import {
   loadTrainingJob, openTrainingDataset, previewTrainedModel, saveTrainingDataset, startTrainingJob, trainingPhotoUrl,
   uploadTrainingPhoto, type ClassInfo, type ModelCheck, type TrainingDataset, type TrainingJob,
 } from '../../services/api/trainingDatasets';
-import { Icon } from '../../ui/Icon';
+import { EmptyState } from '../../ui/EmptyState';
+import { Icon, type IconName } from '../../ui/Icon';
+import { PageHeader } from '../../ui/PageHeader';
 import { ErrorBox, Loading, classColor, errorText, projectHref, useObjectUrl } from '../../ui/common';
+import { Field, IconText, SectionTitle, StatusPill } from '../../ui/kit';
+import { PAGES, pageGroup, type StatusKey } from '../../ui/labels';
 import { navigate, useLeaveGuard } from '../../ui/navigation';
 import { CameraCapture } from '../ModelTester';
 import { optionsFor } from '../steps/train/AdvancedSettings';
@@ -19,6 +23,40 @@ import { ONE_SHOT_DEFAULTS } from '../steps/train/OneShotSettings';
 import { MarkCanvas, groupHue, type Mark, type Overlay } from './MarkCanvas';
 import './teach.css';
 import { uuid } from './uuid';
+
+/* ---------- Names, icons and hints for this page: change them here ---------- */
+
+type Stage = { name: string; icon: IconName; hint: string; lead: string | null };
+/** The four stages in the stepper, in order. `lead` is the sentence under the project title. */
+const STAGES: Stage[] = [
+  { name: 'Reference photo', icon: 'image', hint: 'One photo of a good, complete assembly',
+    lead: 'Upload or capture one photo of a good assembly.' },
+  { name: 'Label parts', icon: 'tag', hint: 'Name each part the AI found, or draw missed ones',
+    lead: 'Name every part on the photo, then train the model.' },
+  { name: 'Train model', icon: 'brain', hint: 'The model learns from your labeled parts',
+    lead: null },
+  { name: 'Test a photo', icon: 'inspect', hint: 'Check new photos with the trained model',
+    lead: 'Check new photos with the trained model. Use photos it has not seen before.' },
+];
+type StageNumber = 1 | 2 | 3 | 4;
+
+/** Short help shown under the photo while labeling. */
+const CANVAS_TIPS: { icon: IconName; text: string }[] = [
+  { icon: 'pointer', text: 'Click a box to label or remove it.' },
+  { icon: 'drawBox', text: 'Drag on the photo to mark a part the AI missed.' },
+];
+
+/** Surface check sensitivity choices. */
+const SENSITIVITY: { value: number; name: string }[] = [
+  { value: 0.3, name: 'Relaxed' },
+  { value: 0.5, name: 'Normal' },
+  { value: 0.75, name: 'Strict' },
+];
+
+/** Training job status → status pill. */
+const JOB_STATUS: Record<TrainingJob['status'], StatusKey> = {
+  queued: 'queued', running: 'training', succeeded: 'ready', failed: 'failed', cancelled: 'canceled',
+};
 
 const POLL_MS = 3000;
 const COMMON_PARTS = ['circuit breaker', 'wire', 'bolt', 'screw', 'terminal block', 'relay', 'switch', 'fan', 'fuse', 'connector'];
@@ -37,14 +75,16 @@ export function TeachPage({ orgId, datasetId }: { orgId: string; datasetId?: str
   return <main className="page narrow"><ErrorBox message="Ask a workspace editor to start a new project." /></main>;
 }
 
-function Steps({ current }: { current: 1 | 2 | 3 | 4 }) {
-  const names = ['Reference photo', 'Label parts', 'Train model', 'Test a photo'];
+/** Labelled stepper: done stages get a check, the current stage is highlighted. */
+function Steps({ current }: { current: StageNumber }) {
   return <ol className="teach-steps" aria-label="Steps">
-    {names.map((name, index) => {
+    {STAGES.map((stage, index) => {
       const step = index + 1;
-      const state = step < current ? 'done' : step === current ? 'now' : '';
-      return <li key={name} className={state} aria-current={state === 'now' ? 'step' : undefined}>
-        <span>{step < current ? <Icon name="check" size={14} /> : step}</span>{name}
+      const state = step < current ? 'done' : step === current ? 'now' : 'todo';
+      return <li key={stage.name} className={`teach-step is-${state}`} aria-current={state === 'now' ? 'step' : undefined}
+        data-tooltip={stage.hint} data-tooltip-side="bottom">
+        <span className="teach-step-mark" aria-hidden="true"><Icon name={state === 'done' ? 'check' : stage.icon} /></span>
+        <span>{stage.name}{state === 'done' && <span className="sr-only"> completed</span>}</span>
       </li>;
     })}
   </ol>;
@@ -91,16 +131,15 @@ function StartTeaching({ orgId }: { orgId: string }) {
   }
 
   return <main className="page workspace-page teach-page">
-    <header className="page-head"><div>
-      <h1>Teach from one photo</h1>
-      <p>Use a photo of a good assembly. Vision Studio will find parts for you to label.</p>
-    </div></header>
+    <PageHeader page="teach" />
     <Steps current={1} />
-    <section className="card teach-start">
-      <label className="field">Project name (optional)
+    <section className="card teach-start" aria-labelledby="teach-start-title">
+      <SectionTitle id="teach-start-title" icon="image" title="Add a reference photo"
+        hint="One clear photo of a good, complete assembly, taken the way your camera will see it." />
+      <Field label="Project name" icon="folder" optional hint="Shown as the project title. You can change it later.">
         <input maxLength={80} placeholder="Control panel A" value={name} disabled={busy}
           onChange={event => setName(event.target.value)} />
-      </label>
+      </Field>
       <PhotoPicker label="Upload reference photo" captureLabel="Capture and find parts" busy={busy}
         onPick={file => void upload({ file, datasetId: uuid(), photoId: uuid() })} />
       {busy && <Loading label="Saving reference photo…" />}
@@ -127,13 +166,14 @@ function PhotoPicker({ label, captureLabel, onPick, busy }: {
     if (file) accept(file);
   }
 
-  return <div className="stack">
+  return <div className="stack teach-picker">
     <div className="photo-picker"
       onDragOver={event => event.preventDefault()}
       onDrop={event => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) accept(file); }}>
       <input ref={input} type="file" accept="image/*" hidden onChange={pick} />
+      <span className="photo-picker-icon" aria-hidden="true"><Icon name="upload" /></span>
       <div className="row">
-        <button type="button" className="btn dark" disabled={busy} onClick={() => input.current?.click()}>
+        <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>
           <Icon name="upload" /> {label}
         </button>
         <button type="button" className="btn ghost" aria-expanded={camera} disabled={busy} onClick={() => setCamera(open => !open)}>
@@ -265,10 +305,9 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
     setAttempt(value => value + 1);
   }} /></main>;
   if (!loaded) return <main className="page narrow"><Loading label="Opening project…" /></main>;
-  if (!photo) return <main className="page narrow"><div className="empty">
-    <h2>This project has no photo yet</h2>
-    <a className="btn dark" href="/teach">Add a reference photo</a>
-  </div></main>;
+  if (!photo) return <main className="page narrow"><EmptyState icon="image" title="This project has no photo yet"
+    description="Teaching starts from one photo of a good assembly."
+    actions={<a className="btn" href={PAGES.teach.href}><Icon name="upload" /> Add a reference photo</a>} /></main>;
 
   const { dataset, defect } = loaded;
   const visible = marks.filter(mark => details || !mark.inner || mark.label);
@@ -351,63 +390,83 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
     }
   }
 
+  const stage: StageNumber = teaching || (view === 'test' && job && job.status !== 'succeeded') ? 3 : view === 'test' ? 4 : 2;
+  const group = pageGroup('teach');
+
   return <main className="page workspace-page teach-page">
-    <header className="page-head">
-      <div><h1>{dataset.part_name}</h1></div>
-      {view === 'test' && canEdit && !jobActive && <button type="button" className="btn ghost" onClick={() => setView('label')}>
-        <Icon name="tag" /> Edit labels
-      </button>}
-      {view === 'label' && (job?.status === 'succeeded' || defect) && <button type="button" className="btn ghost" disabled={teaching || finding}
-        onClick={() => setView('test')}><Icon name="target" /> Test a photo</button>}
-    </header>
-    <Steps current={teaching || (view === 'test' && job && job.status !== 'succeeded') ? 3 : view === 'test' ? 4 : 2} />
+    <PageHeader page="teach" title={dataset.part_name} description={STAGES[stage - 1].lead}
+      breadcrumbs={[...(group ? [{ label: group }] : []), { label: PAGES.teach.nav, href: PAGES.teach.href }, { label: dataset.part_name }]}
+      actions={<>
+        {view === 'test' && canEdit && !jobActive && <button type="button" className="btn ghost" onClick={() => setView('label')}>
+          <Icon name="tag" /> Edit labels
+        </button>}
+        {view === 'label' && (job?.status === 'succeeded' || defect) && <button type="button" className="btn ghost" disabled={teaching || finding}
+          onClick={() => setView('test')}><Icon name="inspect" /> Test a photo</button>}
+      </>} />
+    <Steps current={stage} />
     <datalist id="teach-part-names">{names.map(name => <option key={name} value={name} />)}</datalist>
 
     {view === 'label' ? <div className="teach-columns">
-      <section className="card teach-photo">
+      <section className="card teach-photo" aria-labelledby="teach-photo-title">
+        <SectionTitle id="teach-photo-title" icon="image" title="Reference photo"
+          hint={editing ? 'Every box needs a part name before training.' : undefined}
+          actions={<div className="teach-tally" role="group" aria-label="Box counts">
+            <StatusPill tone="ok" icon="checkCircle" label={`${named.length} labeled`} />
+            <StatusPill tone={unnamed.length ? 'warn' : 'neutral'} icon="alertCircle" label={`${unnamed.length} to review`} />
+          </div>} />
         {photo.holdout && <div className="notice">
+          <Icon name="info" />
           <span className="spacer">This photo will be used to test the model.</span>
           <a className="btn ghost small" href={`${projectHref(orgId, datasetId, 'label')}?photo=${encodeURIComponent(photo.id)}`}>Label test photo</a>
         </div>}
-        {finding && <div className="row teach-search-actions">
+        {finding && <div className="teach-progress">
           <Loading label="Finding parts in the reference photo…" />
-          <button type="button" className="btn ghost" onClick={() => {
+          <button type="button" className="btn ghost small" onClick={() => {
             discoveryController.current?.abort();
             setDiscovery({ status: 'ready', message: 'Part search canceled.' });
-          }}>Cancel search</button>
+          }}><Icon name="close" /> Cancel search</button>
         </div>}
         {discovery?.status === 'error' && <ErrorBox message={discovery.message}
           onRetry={editing ? () => beginScan(scanRequest?.names ?? []) : undefined} />}
-        {discovery?.status === 'ready' && discovery.message && <p role="status" className="small">{discovery.message}</p>}
-        {editing && !multiPhoto && <form className="stack teach-search" onSubmit={event => {
+        {discovery?.status === 'ready' && discovery.message && <p role="status" className="notice small"><Icon name="info" />{discovery.message}</p>}
+        {editing && !multiPhoto && <form className="teach-search" aria-labelledby="teach-search-title" onSubmit={event => {
           event.preventDefault();
           const unique = new Map(namesToFind.map(name => [name.toLowerCase(), name]));
           if (unique.size) beginScan([...unique.values()].slice(0, 20));
         }}>
-          <label className="field">Part names to find
+          <SectionTitle id="teach-search-title" level={3} icon="wand" title="Find parts by name"
+            hint="The AI looks for these names and labels what it finds. You check every name before training." />
+          <Field label="Part names to find" icon="search" hint="Separate names with commas.">
             <input value={lookFor} onChange={event => setLookFor(event.target.value)} placeholder="Bolt, relay, fan" />
-          </label>
-          <div className="name-chips" aria-label="Common part names">
-            {COMMON_PARTS.map(name => <button type="button" className="name-chip" key={name}
-              aria-pressed={namesToFind.some(value => value.toLowerCase() === name)}
-              onClick={() => toggleSearchName(name)}>{name}</button>)}
+          </Field>
+          <div className="teach-caption" id="teach-common-parts">Common parts</div>
+          <div className="name-chips" role="group" aria-labelledby="teach-common-parts">
+            {COMMON_PARTS.map(name => {
+              const on = namesToFind.some(value => value.toLowerCase() === name);
+              return <button type="button" className="name-chip" key={name} aria-pressed={on} onClick={() => toggleSearchName(name)}>
+                <Icon name={on ? 'check' : 'plus'} />{name}
+              </button>;
+            })}
           </div>
-          <div><button type="submit" className="btn" disabled={!namesToFind.length}><Icon name="wand" /> Find and name parts</button></div>
+          <div><button type="submit" className="btn ghost" disabled={!namesToFind.length}><Icon name="wand" /> Find and name parts</button></div>
         </form>}
-        <div className="label-review-toolbar"><span><Icon name="tag" /> {named.length} labeled · {unnamed.length} to review</span>
-        {marks.some(mark => mark.inner && !mark.label) && <label className="check">
-          <input type="checkbox" checked={details} disabled={!editing} onChange={event => {
-            setDetails(event.target.checked);
-            setSelected(null);
-          }} /> Show small details
-        </label>}</div>
+        {marks.some(mark => mark.inner && !mark.label) && <div className="teach-canvas-bar">
+          <label className="check small">
+            <input type="checkbox" checked={details} disabled={!editing} onChange={event => {
+              setDetails(event.target.checked);
+              setSelected(null);
+            }} /> Show small details
+          </label>
+        </div>}
         <MarkCanvas src={photoUrl} alt="Reference photo with part boxes" marks={visible}
           onChange={editing ? next => {
             setMarks([...next, ...marks.filter(mark => !visible.includes(mark))]);
             setUnsaved(true);
           } : undefined}
           onSelect={setSelected} selected={selected} colorOf={colorOf} highlighted={highlighted} onSize={setPhotoSize} />
-        {editing && <p className="small muted">Select a box to label or remove it. Drag to mark a part the AI missed.</p>}
+        {editing && <ul className="teach-tips" aria-label="How to edit boxes">
+          {CANVAS_TIPS.map(tip => <li key={tip.text}><IconText icon={tip.icon}>{tip.text}</IconText></li>)}
+        </ul>}
       </section>
       <aside className="stack">
         {editing && current && <NamePart key={current.id} mark={current} names={names} colorOf={colorOf}
@@ -416,8 +475,9 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
             [current.id, ...unnamed.filter(mark => alike && current.group !== undefined && mark.group === current.group).map(mark => mark.id)], label,
           )}
           onRemove={() => removeMarks([current.id])} onClose={() => setSelected(null)} />}
-        {editing && unchecked.length > 0 && <section className="card group-list" aria-label="Names given by AI" ref={reviewPanel} tabIndex={-1}>
-          <h2>Names given by AI</h2>
+        {editing && unchecked.length > 0 && <section className="card group-list ai-names" aria-label="Names given by AI" ref={reviewPanel} tabIndex={-1}>
+          <SectionTitle icon="sparkle" title="Names given by AI" hint="Confirm, rename or remove each name before training."
+            actions={<StatusPill tone="warn" label={`${unchecked.length} to check`} />} />
           <ul>{[...new Set(unchecked.map(mark => mark.label!))].map(label => <AiNameRow key={label} label={label}
             boxes={unchecked.filter(mark => mark.label === label)} photoUrl={photoUrl} size={photoSize} color={colorOf(label)}
             onHighlight={setHighlighted} onSelect={setSelected} onName={assignName} onDrop={removeMarks} />)}</ul>
@@ -425,44 +485,58 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
         {editing && !current && groups.length > 0 && <GroupList groups={groups} photoUrl={photoUrl}
           size={photoSize} onHighlight={setHighlighted} onSelect={setSelected} onName={assignName} onDrop={removeMarks} />}
 
-        <section className="card teach-go">
-          <h2>Train the detector</h2>
-          {names.length > 5 && <input type="search" aria-label="Filter classes" placeholder="Filter classes"
-            value={classSearch} onChange={event => setClassSearch(event.target.value)} />}
-          {named.length > 0 && <ul className="teach-class-counts">
-            {names.filter(name => name.toLowerCase().includes(classSearch.trim().toLowerCase())).map(name => {
-              const count = named.filter(mark => mark.label === name).length;
-              return count > 0 && <li key={name}>
-                <span className="swatch" style={{ background: colorOf(name) }} /> {name} <b>{count}</b>
-              </li>;
-            })}
-          </ul>}
+        <section className="card teach-go" aria-labelledby="teach-go-title">
+          <SectionTitle id="teach-go-title" icon="brain" title="Train the detector"
+            hint="Uses the part names on this photo." />
+          {names.length > 5 && <Field label="Filter classes" icon="filter">
+            <input type="search" placeholder="Type a part name" value={classSearch} onChange={event => setClassSearch(event.target.value)} />
+          </Field>}
+          {named.length > 0 && <div className="teach-class-block">
+            <div className="teach-caption" id="teach-class-caption">Labeled parts <span>{named.length}</span></div>
+            <ul className="teach-class-counts" aria-labelledby="teach-class-caption">
+              {names.filter(name => name.toLowerCase().includes(classSearch.trim().toLowerCase())).map(name => {
+                const count = named.filter(mark => mark.label === name).length;
+                return count > 0 && <li key={name}>
+                  <span className="swatch" style={{ background: colorOf(name) }} /> <span className="teach-class-name">{name}</span>
+                  <b aria-label={`${count} ${count === 1 ? 'box' : 'boxes'}`}>{count}</b>
+                </li>;
+              })}
+            </ul>
+          </div>}
           {teachError && <ErrorBox message={teachError} />}
-          {multiPhoto ? <a className="btn" href={projectHref(orgId, datasetId, 'train')}>Train the full project</a>
-            : canEdit && <button type="button" className="btn dark large block" disabled={!canTrain} onClick={() => void train()}>
+          {multiPhoto ? <a className="btn" href={projectHref(orgId, datasetId, 'train')}><Icon name="brain" /> Train the full project</a>
+            : canEdit && <button type="button" className="btn large block" disabled={!canTrain} onClick={() => void train()}>
               {teaching ? <><span className="spinner" /> Preparing dataset…</> : <><Icon name="bolt" /> Train model</>}
             </button>}
-          {showReviewWarning && canTrain && unchecked.length > 0 && <div className="stack teach-review-warning" role="group" aria-label="Review before training">
-            <p role="status">{unchecked.length} {unchecked.length === 1 ? 'part has' : 'parts have'} an AI name you haven’t checked.</p>
-            <div className="row teach-search-actions">
-              <button type="button" className="btn small" onClick={() => {
-                setShowReviewWarning(false);
-                reviewPanel.current?.focus();
-              }}>Check names first</button>
-              <button type="button" className="btn ghost small" onClick={() => void train(true)}>Train anyway</button>
+          {showReviewWarning && canTrain && unchecked.length > 0 && <div className="alert warn teach-review-warning" role="group" aria-label="Review before training">
+            <Icon name="alertCircle" />
+            <div className="stack">
+              <p role="status">{unchecked.length} {unchecked.length === 1 ? 'part has' : 'parts have'} an AI name you haven’t checked.</p>
+              <div className="row teach-search-actions">
+                <button type="button" className="btn small" onClick={() => {
+                  setShowReviewWarning(false);
+                  reviewPanel.current?.focus();
+                }}>Check names first</button>
+                <button type="button" className="btn ghost small" onClick={() => void train(true)}>Train anyway</button>
+              </div>
             </div>
           </div>}
-          {!finding && !multiPhoto && canEdit && !photo.holdout && <small className="muted">{unnamed.length > 0
-            ? `Label or remove the ${unnamed.length} remaining ${unnamed.length === 1 ? 'box' : 'boxes'}.`
-            : named.length > 0 ? 'RT-DETR trains on labeled samples generated from this photo.' : 'Mark and label at least one part.'}</small>}
+          {!finding && !multiPhoto && canEdit && !photo.holdout && <p className="teach-go-hint small">
+            <Icon name={unnamed.length > 0 ? 'alertCircle' : named.length > 0 ? 'checkCircle' : 'info'} />
+            <span>{unnamed.length > 0
+              ? `Label or remove the ${unnamed.length} remaining ${unnamed.length === 1 ? 'box' : 'boxes'}.`
+              : named.length > 0 ? 'RT-DETR trains on labeled samples generated from this photo.' : 'Mark and label at least one part.'}</span>
+          </p>}
         </section>
       </aside>
     </div> : jobActive || (job && job.status !== 'succeeded') ? <section className="card teach-status" aria-live="polite">
-      <h2>{jobActive ? 'Training the detector' : 'Training stopped'}</h2>
-      <p><JobLine job={loaded.job} /></p>
+      <SectionTitle icon={jobActive ? 'hourglass' : 'alert'} title={jobActive ? 'Training the detector' : 'Training stopped'}
+        hint={jobActive ? 'You can leave this page. Training continues on the server.' : undefined}
+        actions={job && <StatusPill status={JOB_STATUS[job.status]} />} />
+      <p className="teach-job-line"><JobLine job={loaded.job} /></p>
       {pollError && <ErrorBox message={pollError} />}
-      {!jobActive && defect && <button type="button" className="btn ghost" onClick={() =>
-        setLoaded(current => current && { ...current, job: null })}>Open saved surface check</button>}
+      {!jobActive && defect && <div><button type="button" className="btn ghost" onClick={() =>
+        setLoaded(current => current && { ...current, job: null })}><Icon name="inspect" /> Open saved surface check</button></div>}
     </section> : <TestView key={job?.id ?? 'surface'} orgId={orgId} datasetId={datasetId} referenceId={photo.id}
         defect={defect} job={loaded.job} colorOf={colorOf} />}
   </main>;

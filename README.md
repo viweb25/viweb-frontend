@@ -79,7 +79,12 @@ Camera access requires HTTPS or localhost.
 | Steps | `src/pages/steps/{Upload,Label,Train,Test,Use}Step.tsx` |
 | Model testing and camera | `src/pages/ModelTester.tsx`, `src/pages/Inspect.tsx` |
 | Workspace and team | `src/pages/Team.tsx`, current workspace in `src/context/WorkspaceContext.tsx` |
-| Design system (light orange, white, black text) | `src/theme.css`, icons in `src/ui/Icon.tsx` |
+| Theme colours, radii and shadows | `src/tokens.css` |
+| Shared page names, sidebar groups, step labels, statuses and roles | `src/ui/labels.ts` |
+| Icons | `src/ui/Icon.tsx` (add one `name: 'path'` line) |
+| Labelled building blocks (section titles, stat tiles, status pills, fields, tooltips) | `src/ui/kit.tsx`, `src/ui/kit.css` |
+| Page header with icon and breadcrumbs | `src/ui/PageHeader.tsx` (`<PageHeader page="results" />`) |
+| Base styles and shared components | `src/theme.css`, `src/studio.css`, `src/workspace.css` |
 
 The API controller validates requests and the workspace session. Training use cases
 check reviewed labels and lock a specific dataset revision through the repository.

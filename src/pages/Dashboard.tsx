@@ -77,8 +77,7 @@ export function Dashboard() {
   const current = projects?.find(project => project.latest_status === 'queued' || project.latest_status === 'running') ?? projects?.[0];
 
   return <main className="page workspace-page">
-    <PageHeader title="Projects" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Projects' }]}
-      description="Prepare photos, train models, and pick up where you left off."
+    <PageHeader page="projects" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Projects' }]}
       actions={canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>} />
 
     {projects && <dl className="project-kpis">

@@ -14,6 +14,26 @@ async function signIn(page: Page, account: typeof owner) {
   await expect(page.getByRole('navigation', { name: 'Modules' })).toBeVisible();
 }
 
+test('the system theme follows the browser and an explicit choice survives reload', async ({ page }) => {
+  const root = page.locator('html');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/login');
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'light');
+
+  await signIn(page, owner);
+  await page.getByLabel('Account menu').click();
+  const theme = page.getByRole('group', { name: 'Theme' });
+  await theme.getByRole('button', { name: 'Dark' }).click();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.getByLabel('Account menu').click();
+  await theme.getByRole('button', { name: 'System' }).click();
+  await expect(root).toHaveAttribute('data-theme', 'light');
+});
+
 test('the hosted gateways serve workspace requests and protect private endpoints', async ({ page, request, baseURL }) => {
   const dataset = `/api/v1/organisations/${owner.workspaceId}/training-datasets/${randomUUID()}`;
   const apiPort = process.env.VIWEB_SMOKE_API_PORT ?? '8100';

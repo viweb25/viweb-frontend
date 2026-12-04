@@ -6,13 +6,7 @@ import { listWorkspaceMembers, sendWorkspaceInvitation, type WorkspaceMember } f
 import { PageHeader } from '../ui/PageHeader';
 import { Icon } from '../ui/Icon';
 import { ErrorBox, Loading, errorText, initials } from '../ui/common';
-
-const ROLE_TEXT: Record<string, string> = {
-  owner: 'Full control of the workspace',
-  admin: 'Manage projects and people',
-  operator: 'Create projects, label and train',
-  viewer: 'View projects and results',
-};
+import { ROLES, roleLabel } from '../ui/labels';
 
 export function Team() {
   const { user, logout } = useSession();
@@ -33,8 +27,8 @@ export function Team() {
   }, [org, attempt]);
 
   return <main className="page workspace-page">
-    <PageHeader title="Workspace and team" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Workspace and team' }]}
-      description={`${org!.name} · You are a ${org!.role}.`} />
+    <PageHeader page="team" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Workspace and team' }]}
+      description={`${org!.name} · ${roleLabel(org!.role)}`} />
 
     <div className="workspace-columns"><section className="card">
       <div className="card-head"><h2>Team members</h2>{members && <span className="chip plain">{members.length}</span>}</div>
@@ -45,9 +39,9 @@ export function Team() {
           {members.map(member => <li key={member.id}>
             <span className="avatar soft">{initials(member.name)}</span>
             <span><strong>{member.name}</strong>{member.id === user.id && <span className="muted small"> (you)</span>}
-              <br /><span className="muted small">{ROLE_TEXT[member.role] ?? member.role}</span></span>
+              <br /><span className="muted small">{ROLES[member.role]?.description ?? roleLabel(member.role)}</span></span>
             <span className="spacer" />
-            <span className={`chip ${member.role === 'owner' ? 'dark' : 'plain'}`}>{member.role}</span>
+            <span className={`chip ${member.role === 'owner' ? 'dark' : 'plain'}`}>{roleLabel(member.role)}</span>
           </li>)}
         </ul>}
       </div>
@@ -61,7 +55,7 @@ export function Team() {
       <div className="card-body"><ul className="members">
         {organisations.map(item => <li key={item.org_id}>
           <span className="avatar soft">{initials(item.name)}</span>
-          <span><strong>{item.name}</strong><br /><span className="muted small">{item.role}</span></span>
+          <span><strong>{item.name}</strong><br /><span className="muted small">{roleLabel(item.role)}</span></span>
           <span className="spacer" />
           {item.org_id === org!.org_id ? <span className="chip dark">Current</span>
             : <button type="button" className="btn ghost small" onClick={() => select(item.org_id)}>Switch</button>}

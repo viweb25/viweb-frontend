@@ -5,7 +5,9 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { ApiRequestError } from '../../services/api/client';
 import { inspectBoard, listPrograms, type InspectionRun, type ProgramSummary } from '../../services/api/inspectionPrograms';
 import { Icon } from '../../ui/Icon';
+import { PageHeader } from '../../ui/PageHeader';
 import { ErrorBox, Loading, errorText, useObjectUrl } from '../../ui/common';
+import { PAGES } from '../../ui/labels';
 import { CameraCapture, type CameraStatus } from '../ModelTester';
 import { BoardOverlay, DecisionBadge, toJpeg } from './inspectionUi';
 
@@ -42,9 +44,8 @@ export function OperatorPage({ programId }: { programId?: string }) {
   const reload = () => setAttempt(current => current + 1);
 
   return <main className="page wide">
-    <header className="page-head"><div><h1>Run inspection</h1></div>
-      <a className="btn ghost" href="/results"><Icon name="flag" /> Results and review</a>
-    </header>
+    <PageHeader page="operator"
+      actions={<a className="btn ghost" href={PAGES.results.href}><Icon name={PAGES.results.icon} /> {PAGES.results.nav}</a>} />
     {!canEdit ? <div className="notice">Your workspace role has read-only access to inspections.</div>
       : error ? <ErrorBox message={error} onRetry={reload} />
       : !programs ? <Loading label="Loading live programs…" />

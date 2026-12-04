@@ -34,8 +34,7 @@ export function ProgramsPage() {
       name?.toLowerCase().includes(query.trim().toLowerCase())),
   );
   return <main className="page workspace-page">
-    <PageHeader title="Inspection programs" breadcrumbs={[{ label: 'Inspection' }, { label: 'Inspection programs' }]}
-      description="Choose where the model should look and which labels it should find. Publish a program when it is ready to use."
+    <PageHeader page="programs"
       actions={canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New program</button>} />
 
     <ol className="flow-steps how-programs" aria-label="How a program works">

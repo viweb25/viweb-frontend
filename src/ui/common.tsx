@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { useLocation } from './navigation';
 
 /* ---------- Routing ---------- */
@@ -142,9 +142,11 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
   </div>;
 }
 
-export function Modal({ title, description, onClose, children, footer, wide }: {
+export function Modal({ title, description, icon, onClose, children, footer, wide }: {
   title: string;
   description?: string;
+  /** Icon chip left of the title. */
+  icon?: IconName;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -168,8 +170,9 @@ export function Modal({ title, description, onClose, children, footer, wide }: {
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" ref={ref}
       style={wide ? { width: 'min(100%, 860px)' } : undefined}>
       <header>
-        <div><h2 id="modal-title">{title}</h2>{description && <p>{description}</p>}</div>
-        <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
+        {icon && <span className="section-title-icon" aria-hidden="true"><Icon name={icon} /></span>}
+        <div className="spacer"><h2 id="modal-title">{title}</h2>{description && <p>{description}</p>}</div>
+        <button type="button" className="icon-btn" aria-label="Close" data-tooltip="Close (Esc)" data-tooltip-side="bottom" onClick={onClose}><Icon name="close" /></button>
       </header>
       <div className="modal-body">{children}</div>
       {footer && <footer>{footer}</footer>}

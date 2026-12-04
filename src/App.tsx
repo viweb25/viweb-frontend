@@ -19,12 +19,8 @@ import { ResultsPage } from './pages/detection/ResultsPage';
 import { EmptyState } from './ui/EmptyState';
 import { Icon, Logo, type IconName } from './ui/Icon';
 import { useTheme, type ThemeChoice } from './ui/theme';
-import { initials, useRoute, type ShellPage } from './ui/common';
-
-const TITLES: Record<ShellPage, string> = {
-  home: 'Home', projects: 'Projects', guide: 'Getting started', programs: 'Inspection programs', program: 'Inspection program',
-  results: 'Results and review', operator: 'Run inspection', inspect: 'Quick check', teach: 'Teach from one photo', roi: 'ROI Studio', team: 'Workspace', module: 'Module',
-};
+import { initials, useRoute } from './ui/common';
+import { APP_NAME, PAGES, roleLabel } from './ui/labels';
 
 export function App() {
   const route = useRoute();
@@ -37,7 +33,7 @@ export function App() {
   }, [route, org, organisations, select]);
 
   useEffect(() => {
-    document.title = `${route.page === 'project' ? 'Project' : TITLES[route.page]} · Vision Studio`;
+    document.title = `${route.page === 'project' ? 'Project' : PAGES[route.page].title} · ${APP_NAME}`;
     window.scrollTo(0, 0);
   }, [route.page]);
 
@@ -94,10 +90,12 @@ export function Topbar({ children, right, compact, onMenu, menuOpen, menuControl
         aria-label="Open navigation" aria-expanded={menuOpen ?? false} aria-controls={menuControls}>
         <Icon name="menu" />
       </button>}
-      <a className="brand" href="/" aria-label="Vision Studio home"><Logo /> <span className="brand-text">Vision Studio</span></a>
+      <a className="brand" href="/" aria-label={`${APP_NAME} home`}><Logo /> <span className="brand-text">{APP_NAME}</span></a>
       {children}
       <span className="spacer" />
       {right}
+      <a className="icon-btn topbar-help" href={PAGES.guide.href} aria-label={`Help: ${PAGES.guide.title}`}
+        data-tooltip={PAGES.guide.title} data-tooltip-side="bottom"><Icon name="help" /></a>
       <UserMenu />
     </div>
   </header>;
@@ -143,7 +141,14 @@ function UserMenu() {
       <Icon name="chevronDown" />
     </summary>
     <div className="menu-panel">
-      <div className="who"><strong>{user.display_name || 'Signed in'}</strong><span>{user.email}</span></div>
+      <div className="who">
+        <span className="avatar">{initials(name)}</span>
+        <span className="who-text">
+          <strong>{user.display_name || 'Signed in'}</strong>
+          <span>{user.email}</span>
+          {org && <small><Icon name="building" /> {org.name} · {roleLabel(org.role)}</small>}
+        </span>
+      </div>
       {organisations.length > 1 && <>
         <div className="label">Switch workspace</div>
         {organisations.map(item => <button type="button" key={item.org_id}
@@ -166,7 +171,8 @@ function UserMenu() {
         </button>)}
       </div>
       <div className="menu-sep" />
-      <a href="/team" onClick={() => { if (ref.current) ref.current.open = false; }}><Icon name="team" /> Workspace and team</a>
+      <a href={PAGES.team.href} onClick={() => { if (ref.current) ref.current.open = false; }}><Icon name={PAGES.team.icon} /> {PAGES.team.title}</a>
+      <a href={PAGES.guide.href} onClick={() => { if (ref.current) ref.current.open = false; }}><Icon name={PAGES.guide.icon} /> {PAGES.guide.title}</a>
       <button type="button" disabled={busy} onClick={async () => {
         setBusy(true);
         setError(false);

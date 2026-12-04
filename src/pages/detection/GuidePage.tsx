@@ -65,8 +65,7 @@ export function GuidePage() {
     : '/results';
 
   return <main className="page workspace-page">
-    <PageHeader title="Getting started" breadcrumbs={[{ label: 'Help' }, { label: 'Getting started' }]}
-      description="Turn your photos into a repeatable inspection." />
+    <PageHeader page="guide" />
 
     <ol className="gs-flow" aria-label="How it works">
       {FLOW.map((item, index) => {

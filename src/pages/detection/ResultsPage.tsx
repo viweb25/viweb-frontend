@@ -108,8 +108,7 @@ export function ResultsPage({ runId }: { runId?: string }) {
   }
 
   return <main className="page workspace-page">
-    <PageHeader title="Results and review" breadcrumbs={[{ label: 'Inspection' }, { label: 'Results and review' }]}
-      description="Every inspected board, with its photo. Check the unsure ones and send mistakes back to the project to retrain." />
+    <PageHeader page="results" />
 
     <section className="card review-filters" aria-label="Result filters">
       <div className="row">

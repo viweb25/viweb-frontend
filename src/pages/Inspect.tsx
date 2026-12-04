@@ -23,7 +23,7 @@ function InspectionWorkspace({ initialProject, initialModel, trained }: {
   const [mode, setMode] = useState<'demo' | 'trained'>(() => trained ? 'trained' : 'demo');
 
   return <main className="page wide">
-    <PageHeader title="Quick check" breadcrumbs={[{ label: 'AI development' }, { label: 'Quick check' }]}
+    <PageHeader page="inspect"
       description={mode === 'demo'
         ? 'Find people and common objects in a sample photo, your own photo, or a camera capture.'
         : 'Check a photo or camera capture with a model trained in your workspace.'}

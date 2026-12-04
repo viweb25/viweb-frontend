@@ -6,6 +6,7 @@
 .topbar .brand { font-size: .98rem; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; gap: .55rem; }
 .topbar.compact .brand .brand-text { display: none; }
 .topbar-menu { display: none; }
+.topbar-help { color: var(--text-muted); }
 .brand { color: var(--text); }
 
 /* Legacy crumb (kept for pages that still use it) */
@@ -22,15 +23,18 @@
 .menu[open] > summary { background: var(--surface-hover); border-color: var(--border); }
 .menu > summary > .icon { color: var(--text-muted); width: 16px; height: 16px; }
 .user-menu-name { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; font-weight: 600; }
-.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--inverse); color: var(--on-inverse); font-weight: 700; font-size: .75rem; flex: none; }
-.avatar.soft { background: var(--primary-100); color: var(--text); border: 1px solid var(--primary-200); }
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: .75rem; flex: none; }
+.avatar.soft { border-radius: var(--radius-sm); background: var(--accent-soft-2); color: var(--accent-text); border: 1px solid var(--primary-200); }
 .menu-panel {
   position: absolute; right: 0; top: calc(100% + 6px); width: 272px; padding: .35rem; z-index: 40;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
 }
-.menu-panel .who { padding: .5rem .6rem .65rem; border-bottom: 1px solid var(--border); margin-bottom: .3rem; }
+.menu-panel .who { display: flex; align-items: flex-start; gap: .6rem; padding: .55rem .6rem .7rem; border-bottom: 1px solid var(--border); margin-bottom: .3rem; }
+.menu-panel .who-text { display: grid; gap: .05rem; min-width: 0; }
 .menu-panel .who strong { display: block; font-size: .9rem; }
-.menu-panel .who span { font-size: .8rem; color: var(--text-muted); word-break: break-all; }
+.menu-panel .who-text > span { font-size: .8rem; color: var(--text-muted); word-break: break-all; }
+.menu-panel .who small { display: inline-flex; align-items: center; gap: .3rem; margin-top: .2rem; font-size: .74rem; color: var(--text-2); }
+.menu-panel .who small .icon { width: 12px; height: 12px; }
 .menu-panel button, .menu-panel a {
   display: flex; width: 100%; align-items: center; gap: .6rem; padding: .45rem .6rem; border: 0; background: none; border-radius: var(--radius-sm);
   cursor: pointer; text-align: left; text-decoration: none; font-weight: 550; font-size: .88rem; color: var(--text);
@@ -62,13 +66,13 @@
 .side-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -.5rem; padding: 0 .5rem; }
 .side-group { padding-top: .2rem; }
 .side-group ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
-.side-heading { padding: .75rem .6rem .3rem; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
+.side-heading { padding: .9rem .6rem .35rem; font-size: .69rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
 .side-link {
   position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 34px; padding: 0 .5rem;
   border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); font: inherit; font-size: .88rem; font-weight: 550;
   text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap;
 }
-.side-link:hover { background: var(--secondary-soft-2); color: var(--text); }
+.side-link:hover { background: var(--surface-hover); color: var(--text); }
 .side-link[aria-current=page] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
 .side-link[aria-current=page]::before { content: ""; position: absolute; left: -.5rem; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .side-icon { position: relative; display: grid; place-items: center; width: 20px; height: 20px; flex: none; color: var(--text-muted); }

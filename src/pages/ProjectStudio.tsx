@@ -4,8 +4,9 @@ import { Topbar } from '../App';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { listCompletedJobs, type TrainingJob } from '../services/api/trainingDatasets';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { ErrorBox, Loading, STEPS, errorText, projectHref, type Step } from '../ui/common';
+import { STEP_INFO } from '../ui/labels';
 import { MIN_PHOTOS_TO_TRAIN, useProject, type Project } from './project/useProject';
 import { DetectStep } from './steps/DetectStep';
 import { LabelStep } from './steps/LabelStep';
@@ -14,14 +15,6 @@ import { TrainStep } from './steps/TrainStep';
 import { UploadStep } from './steps/UploadStep';
 import { UseStep } from './steps/UseStep';
 
-const STEP_INFO: Record<Step, { label: string; icon: IconName; tip: string }> = {
-  detect: { label: 'Set up', icon: 'sliders', tip: 'Name the project and what to find, good or bad' },
-  upload: { label: 'Photos', icon: 'camera', tip: 'Add photos like the ones your camera will see' },
-  label: { label: 'Label', icon: 'box', tip: 'Draw a box around each thing in each photo' },
-  train: { label: 'Train', icon: 'play', tip: 'Let the model learn from your boxes' },
-  test: { label: 'Test', icon: 'inspect', tip: 'Try the model on new photos' },
-  use: { label: 'Use', icon: 'rocket', tip: 'Download the model or inspect parts' },
-};
 
 function SaveState({ project }: { project: Project }) {
   if (project.saveError) return <span className="save-state" role="alert"><Icon name="alert" /> Not saved

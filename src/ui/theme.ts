@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 /** 'system' follows the operating system; the others pin the theme. */
 export type ThemeChoice = 'light' | 'dark' | 'system';
 
-/** Also read by the inline script in index.html, which applies the theme before first paint. */
+/** Also read by public/theme.js before first paint. */
 export const THEME_KEY = 'vision-studio.theme';
 
 export function readTheme(): ThemeChoice {
@@ -11,17 +11,22 @@ export function readTheme(): ThemeChoice {
     const value = localStorage.getItem(THEME_KEY);
     return value === 'light' || value === 'dark' ? value : 'system';
   } catch {
-    return 'system';
+    const preference = document.documentElement.dataset.themePreference;
+    return preference === 'light' || preference === 'dark' ? preference : 'system';
   }
 }
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+/** Sets `data-theme` on <html> to "light" or "dark" ("system" is resolved here). Tokens live in src/tokens.css. */
 export function applyTheme(choice: ThemeChoice) {
-  const root = document.documentElement;
-  if (choice === 'system') delete root.dataset.theme;
-  else root.dataset.theme = choice;
+  const dark = choice === 'dark' || (choice === 'system' && window.matchMedia(DARK_QUERY).matches);
+  const { dataset } = document.documentElement;
+  dataset.themePreference = choice;
+  dataset.theme = dark ? 'dark' : 'light';
 }
 
-/** Current theme choice, persisted per browser. */
+/** Current theme choice, persisted per browser. "System" follows the operating system live. */
 export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {
   const [choice, setChoice] = useState<ThemeChoice>(readTheme);
   useEffect(() => { applyTheme(choice); }, [choice]);

@@ -5,55 +5,26 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { listRuns } from '../../services/api/inspectionPrograms';
 import { listModules, type ProductModule } from '../../services/api/modules';
 import { EmptyState } from '../../ui/EmptyState';
-import { Icon, type IconName } from '../../ui/Icon';
+import { Icon, isIconName, type IconName } from '../../ui/Icon';
+import { NAV_GROUPS, PAGES, STATUS, roleLabel } from '../../ui/labels';
 import { navigate } from '../../ui/navigation';
 import { initials, type ShellPage } from '../../ui/common';
 import { useStoredFlag } from '../../ui/theme';
 
-/** Where each object-detection section lives. */
-const SECTION_HREF: Record<string, { href: string; pages: ShellPage[] }> = {
-  guide: { href: '/guide', pages: ['guide'] },
-  projects: { href: '/projects', pages: ['projects'] },
-  programs: { href: '/programs', pages: ['programs', 'program'] },
-  operator: { href: '/operator', pages: ['operator'] },
-  results: { href: '/results', pages: ['results'] },
-  inspect: { href: '/inspect', pages: ['inspect'] },
-  teach: { href: '/teach', pages: ['teach'] },
-  roi: { href: '/roi', pages: ['roi'] },
-};
+/** Extra pages a module section opens (the "programs" section also covers one program's editor). */
+const SECTION_PAGES: Partial<Record<ShellPage, ShellPage[]>> = { programs: ['programs', 'program'] };
+
+/** Pages that are always in the sidebar, whatever modules the API reports. */
+const ALWAYS_SHOWN = new Set<ShellPage>(['home', 'team']);
+const DETECTOR_SECTIONS: ShellPage[] = ['teach', 'roi', 'guide', 'projects', 'programs', 'operator', 'results', 'inspect'];
 
 /** Used until the API answers, and if it cannot be reached. */
 const FALLBACK: ProductModule[] = [{
   key: 'object-detection', name: 'Object detection', summary: '', icon: 'target', status: 'available', highlights: [],
-  sections: [
-    { key: 'teach', name: 'Teach from one photo', icon: 'bolt' },
-    { key: 'roi', name: 'ROI Studio', icon: 'target' },
-    { key: 'guide', name: 'Getting started', icon: 'help' },
-    { key: 'projects', name: 'Projects', icon: 'grid' },
-    { key: 'programs', name: 'Inspection programs', icon: 'layers' },
-    { key: 'operator', name: 'Run inspection', icon: 'camera' },
-    { key: 'results', name: 'Results and review', icon: 'flag' },
-    { key: 'inspect', name: 'Quick check', icon: 'inspect' },
-  ],
+  sections: DETECTOR_SECTIONS.map(key => ({ key, name: PAGES[key].nav, icon: PAGES[key].icon })),
 }];
 
-/**
- * How the sidebar groups the module sections (by section `key`). Keys starting with `@` are shell pages that are
- * not module sections. Sections the API sends that are not listed here appear under "More".
- */
-const NAV_GROUPS: { id: string; label: string; items: string[] }[] = [
-  { id: 'workspace', label: 'Workspace', items: ['@home', 'projects', '@team'] },
-  { id: 'ai', label: 'AI development', items: ['teach', 'roi', 'inspect'] },
-  { id: 'inspection', label: 'Inspection', items: ['programs', 'operator', 'results'] },
-  { id: 'help', label: 'Help', items: ['guide'] },
-];
-
-const SHELL_ITEMS: Record<string, NavItem> = {
-  '@home': { key: 'home', name: 'Overview', icon: 'home', href: '/', pages: ['home'] },
-  '@team': { key: 'team', name: 'Workspace and team', icon: 'team', href: '/team', pages: ['team'] },
-};
-
-type NavItem = { key: string; name: string; icon: IconName; href: string; pages: ShellPage[] };
+type NavItem = { key: string; name: string; description: string; icon: IconName; href: string; pages: ShellPage[] };
 type NavGroup = { id: string; label: string; items: NavItem[] };
 
 let cachedModules: ProductModule[] | null = null;
@@ -81,33 +52,42 @@ function usePendingReviews(orgId: string, page: ShellPage) {
 }
 
 function asIcon(name: string): IconName {
-  return name as IconName;
+  return isIconName(name) ? name : 'grid';
 }
 
-/** Sidebar groups built from the available modules' sections. */
+function isShellPage(key: string): key is ShellPage {
+  return Object.prototype.hasOwnProperty.call(PAGES, key);
+}
+
+function pageItem(page: ShellPage): NavItem {
+  const info = PAGES[page];
+  return { key: page, name: info.nav, description: info.description, icon: info.icon, href: info.href, pages: SECTION_PAGES[page] ?? [page] };
+}
+
+/**
+ * Sidebar groups. Names, icons and order come from `src/ui/labels.ts`; the API decides which
+ * module sections are available. Routable pages without a group go under "More".
+ */
 function navGroups(modules: ProductModule[]): NavGroup[] {
-  const sections = new Map<string, NavItem>();
+  const available = new Set<ShellPage>();
   for (const module of modules) {
     if (module.status !== 'available') continue;
-    for (const section of module.sections) {
-      const target = SECTION_HREF[section.key];
-      if (!target || sections.has(section.key)) continue;
-      sections.set(section.key, { key: section.key, name: section.name, icon: asIcon(section.icon), ...target });
-    }
+    for (const section of module.sections) if (isShellPage(section.key)) available.add(section.key);
   }
   const placed = new Set<string>();
-  const groups = NAV_GROUPS.map(group => ({
+  const groups: NavGroup[] = NAV_GROUPS.map(group => ({
     id: group.id,
     label: group.label,
-    items: group.items.flatMap(key => {
-      const item = SHELL_ITEMS[key] ?? sections.get(key);
-      if (!item) return [];
-      placed.add(key);
-      return [item];
+    items: group.items.flatMap(page => {
+      if (!ALWAYS_SHOWN.has(page) && !available.has(page)) return [];
+      placed.add(page);
+      return [pageItem(page)];
     }),
   }));
-  const rest = [...sections.keys()].filter(key => !placed.has(key)).map(key => sections.get(key)!);
-  if (rest.length) groups.push({ id: 'more', label: 'More', items: rest });
+  const rest = [...available].filter(page => !placed.has(page));
+  if (rest.length) {
+    groups.push({ id: 'more', label: 'More', items: rest.map(pageItem) });
+  }
   return groups.filter(group => group.items.length > 0);
 }
 
@@ -139,7 +119,7 @@ function WorkspaceSwitcher() {
     <span className="avatar soft">{initials(org.name)}</span>
     <span className="org-switch-text side-label">
       <strong>{org.name}</strong>
-      <small>{organisations.length > 1 ? 'Switch workspace' : `Workspace · ${org.role}`}</small>
+      <small>{organisations.length > 1 ? 'Switch workspace' : `Your role: ${roleLabel(org.role)}`}</small>
     </span>
   </>;
   if (organisations.length < 2) {
@@ -218,10 +198,10 @@ export function AppShell({ page, orgId, children }: {
                 const current = item.pages.includes(page);
                 const badge = item.key === 'results' && pending > 0 ? pending : 0;
                 return <li key={item.key}>
-                  <a href={item.href} className="side-link" aria-current={current ? 'page' : undefined} data-tip={item.name}>
+                  <a href={item.href} className="side-link" aria-current={current ? 'page' : undefined} data-tip={item.name} title={item.description}>
                     <span className="side-icon"><Icon name={item.icon} />{badge > 0 && <i className="side-dot" aria-hidden="true" />}</span>
                     <span className="side-label">{item.name}</span>
-                    {badge > 0 && <span className="count-pill side-label" title="Results waiting for review">{badge}</span>}
+                    {badge > 0 && <span className="count-pill side-label" aria-label={`${badge} waiting for review`}>{badge}</span>}
                   </a>
                 </li>;
               })}
@@ -252,7 +232,7 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
   return <main className="page narrow">
     <section className="card module-hero">
       <span className="module-icon"><Icon name={asIcon(module.icon)} /></span>
-      <span className="soon-pill big">Coming soon</span>
+      <span className="soon-pill big">{STATUS.comingSoon.label}</span>
       <h1>{module.name}</h1>
       <p>{module.summary}</p>
       {module.highlights.length > 0 && <ul className="checklist">

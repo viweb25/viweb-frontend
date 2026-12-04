@@ -1,0 +1,74 @@
+/* Styles for src/ui/kit.tsx and the shared page header. Colours come from src/tokens.css. */
+
+/* Tone helpers: text colour + soft background for icon chips and pills */
+.tone-neutral { --tone: var(--text-2); --tone-soft: var(--surface-hover); --tone-line: var(--border-strong); }
+.tone-info { --tone: var(--accent-text); --tone-soft: var(--accent-soft); --tone-line: var(--primary-200); }
+.tone-ok { --tone: var(--ok); --tone-soft: var(--ok-softer); --tone-line: color-mix(in srgb, var(--ok) 30%, transparent); }
+.tone-bad { --tone: var(--bad); --tone-soft: var(--bad-softer); --tone-line: color-mix(in srgb, var(--bad) 30%, transparent); }
+.tone-warn { --tone: var(--warn); --tone-soft: var(--warn-softer); --tone-line: color-mix(in srgb, var(--warn) 35%, transparent); }
+
+/* Icon + text */
+.icon-text { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; }
+.icon-text > .icon { color: var(--text-muted); width: 1.05em; height: 1.05em; }
+
+/* Page header (PageHeader.tsx) */
+.page-header { align-items: flex-start; }
+.page-header-main { display: flex; align-items: flex-start; gap: .9rem; min-width: 0; flex: 1 1 28rem; }
+.page-header-icon {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-top: .1rem;
+  border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--primary-200);
+}
+.page-header-icon .icon { width: 22px; height: 22px; }
+.page-header .page-header-actions { padding-top: .2rem; }
+
+/* Section title (card heading row) */
+.section-title { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.section-title-icon {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px;
+  border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-text);
+}
+.section-title-icon .icon { width: 17px; height: 17px; }
+.section-title-text { display: grid; gap: .05rem; min-width: 0; flex: 1; }
+.section-title-text h2 { font-size: 1.02rem; }
+.section-title-text h3 { font-size: .95rem; }
+.section-title-text p { font-size: .84rem; color: var(--text-muted); }
+.section-title-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+
+/* Stat tile */
+.summary-tile {
+  position: relative; display: grid; gap: .35rem; align-content: start; min-width: 0; padding: .9rem 1rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+  color: var(--text); text-decoration: none;
+}
+.summary-tile.is-link { padding-right: 2.5rem; transition: border-color .12s, box-shadow .12s; }
+.summary-tile.is-link:hover { border-color: var(--primary-300); box-shadow: var(--shadow-md); }
+.summary-tile-label { display: flex; align-items: center; gap: .55rem; font-size: .82rem; font-weight: 600; color: var(--text-muted); }
+.summary-tile-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: var(--radius); background: var(--tone-soft); color: var(--tone); }
+.summary-tile-icon .icon { width: 16px; height: 16px; }
+.summary-tile-value { font-size: 1.65rem; line-height: 1.1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.summary-tile-hint { font-size: .78rem; color: var(--text-muted); }
+.summary-tile-go { position: absolute; right: 1rem; bottom: 1rem; color: var(--text-muted); }
+.summary-tile.is-link:hover .summary-tile-go { color: var(--accent-text); }
+
+/* Status pill */
+.status-pill {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem .1rem .45rem; border-radius: 999px;
+  border: 1px solid var(--tone-line); background: var(--tone-soft); color: var(--tone);
+  font-size: .76rem; font-weight: 650; line-height: 1.5; white-space: nowrap;
+}
+.status-pill .icon { width: 13px; height: 13px; }
+
+/* Field label with icon */
+.field-label { display: inline-flex; align-items: center; gap: .4rem; }
+.field-label > .icon { width: 15px; height: 15px; color: var(--text-muted); }
+.field-optional { font-weight: 400; color: var(--text-muted); }
+
+/* Short hints for elements with data-tooltip. Accessible names come from their markup. */
+[data-tooltip] { position: relative; }
+[data-tooltip]:hover::after, [data-tooltip]:focus-visible::after {
+  content: attr(data-tooltip); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); z-index: 70;
+  width: max-content; max-width: min(260px, calc(100vw - 2rem)); padding: .35rem .6rem; border-radius: var(--radius-sm);
+  background: var(--inverse); color: var(--on-inverse); box-shadow: var(--shadow-md);
+  font-size: .76rem; font-weight: 550; line-height: 1.35; text-align: left; white-space: normal; pointer-events: none;
+}
+[data-tooltip-side="bottom"]:hover::after, [data-tooltip-side="bottom"]:focus-visible::after { bottom: auto; top: calc(100% + 8px); }

@@ -15,7 +15,11 @@ test('capturing a reference finds parts automatically, saves reviewed labels, an
   await page.getByLabel('Password', { exact: true }).fill(fixture.password);
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page).toHaveURL(/\/teach$/);
-  await page.getByLabel('Project name (optional)').fill('Control panel camera test');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.teach-steps [aria-current="step"]')).toHaveText('Reference photo');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('textbox', { name: 'Project name (optional)', exact: true }).fill('Control panel camera test');
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Use camera' }).click();
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect.poll(() => page.getByLabel('Live camera').evaluate((video: HTMLVideoElement) => video.videoWidth))
@@ -25,6 +29,7 @@ test('capturing a reference finds parts automatically, saves reviewed labels, an
   await page.getByRole('button', { name: 'Capture and find parts' }).click();
   expect((await proposed).status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'Control panel camera test' })).toBeVisible();
+  await expect(page.locator('.teach-steps [aria-current="step"]')).toHaveText('Label parts');
   await expect(page.getByRole('button', { name: 'Select part 2 of 2' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Train model' })).toBeDisabled();
 
