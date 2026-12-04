@@ -18,7 +18,10 @@ export type ViewProps = {
 
 export function StateBadge({ photo }: { photo: Photo }) {
   const state = photoState(photo);
-  return <span className={`dw-badge is-${state}`}>{STATE_LABEL[state]}</span>;
+  return <>
+    <span className={`dw-badge is-${state}`}>{STATE_LABEL[state]}</span>
+    {photo.holdout && <span className="dw-badge plain">Reserved test</span>}
+  </>;
 }
 
 function ClassChips({ photo, labels, fallback, limit = 3 }: { photo: Photo; labels: string[]; fallback: string; limit?: number }) {

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 
+import { createProgram } from '../../services/api/inspectionPrograms';
 import { checkpointUrl, type TrainingJob } from '../../services/api/trainingDatasets';
 import { Icon } from '../../ui/Icon';
-import { Loading, projectHref, useToast } from '../../ui/common';
+import { ErrorBox, Loading, errorText, projectHref, useToast } from '../../ui/common';
+import { navigate } from '../../ui/navigation';
 import { ScoreTable, VersionList, versionName } from '../ModelTester';
 import type { Project } from '../project/useProject';
 import { NoModelYet } from './TestStep';
@@ -13,12 +15,27 @@ export function UseStep({ project, orgId, datasetId, models }: {
   datasetId: string;
   models: TrainingJob[] | null;
 }) {
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get('model') ?? '');
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
   const toast = useToast();
   if (!models) return <main className="page"><Loading label="Loading models…" /></main>;
   const model = models.find(item => item.id === selected) ?? models[0];
   const rtdetr = model?.engine === 'rtdetr';
   const extension = rtdetr ? 'zip' : 'pt';
+
+  async function startProgram(model: TrainingJob) {
+    if (creating || !project.canEdit) return;
+    setCreating(true);
+    setError('');
+    try {
+      const program = await createProgram(orgId, `${project.name.trim().slice(0, 74)} check`, datasetId, model.id);
+      navigate(`/programs/${program.id}`);
+    } catch (cause) {
+      setError(errorText(cause, 'Could not create the inspection program.'));
+      setCreating(false);
+    }
+  }
 
   const snippet = rtdetr ? `# Extract best.zip into ./detector and install transformers, torch and pillow.
 import torch
@@ -56,8 +73,14 @@ for box in results[0].boxes:
         <section className="card use-card">
           <span className="p-icon"><Icon name="camera" /></span>
           <h3>Inspect in the browser</h3>
-          <p>Use a webcam or upload photos and get a pass or fail result for each part.</p>
-          <a className="btn" href={`/inspect?project=${encodeURIComponent(datasetId)}`}>Open Inspect <Icon name="arrow" /></a>
+          <p>Use {versionName(model, models)} in a quick check or set up an inspection program for operators.</p>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            {project.canEdit && <button type="button" className="btn" disabled={creating} onClick={() => void startProgram(model)}>
+              {creating ? 'Creating…' : 'Create inspection program'}
+            </button>}
+            <a className="btn ghost" href={`/inspect?${new URLSearchParams({ project: datasetId, model: model.id })}`}>Quick check <Icon name="arrow" /></a>
+          </div>
+          {error && <ErrorBox message={error} />}
         </section>
         <section className="card use-card">
           <span className="p-icon"><Icon name="download" /></span>
@@ -83,7 +106,7 @@ for box in results[0].boxes:
         </section>
         <section className="card side-card">
           <h3>Run it in Python</h3>
-          <p className="small muted">Classes: {project.labels.join(', ')}</p>
+          <p className="small muted">Classes: {(model.model_classes ?? project.labels).join(', ')}</p>
           <div className="code-wrap">
             <pre className="code">{snippet}</pre>
             <button type="button" className="btn ghost small" onClick={() => {

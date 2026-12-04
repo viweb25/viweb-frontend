@@ -104,7 +104,9 @@ const RUN_LIMITS = [
   n('test_percent', 'Test photos (%)', 0, 40, 1, 'These photos are held back for the final score.'),
 ];
 
-export function RunSettings({ options, set }: { options: TrainingOptions; set: SetOption }) {
+export function RunSettings({ options, set, oneShot, automaticTest }: {
+  options: TrainingOptions; set: SetOption; oneShot: boolean; automaticTest: boolean;
+}) {
   const rtdetr = options.engine === 'rtdetr';
   return <section className="card workspace-panel run-settings">
     <div><h2>Training settings</h2><p className="muted">Start with a preset, then adjust what matters for this run.</p></div>
@@ -117,7 +119,9 @@ export function RunSettings({ options, set }: { options: TrainingOptions; set: S
         value={options.notes} onChange={event => set('notes', event.target.value)} />
     </label>
     <div className="fields">
-      {RUN_LIMITS.map(field => <NumberInput field={field} options={options} set={set} key={field.key} />)}
+      {RUN_LIMITS.filter(field => (field.key !== 'test_percent' || automaticTest)
+        && (field.key !== 'validation_percent' || !oneShot))
+        .map(field => <NumberInput field={field} options={options} set={set} key={field.key} />)}
       <label className="field">Training image size
         <select value={options.imgsz} onChange={event => set('imgsz', Number(event.target.value))}>
           {[320, 416, 512, 640, 768, 960, 1024].map(size => <option key={size} value={size}>{size} px</option>)}
@@ -153,11 +157,12 @@ export function RunSettings({ options, set }: { options: TrainingOptions; set: S
 
 /* ---------- Advanced settings ---------- */
 
-export function AdvancedSettings({ options, set, labels, customized, onReset }: {
+export function AdvancedSettings({ options, set, labels, customized, oneShot, onReset }: {
   options: TrainingOptions;
   set: SetOption;
   labels: string[];
   customized: boolean;
+  oneShot: boolean;
   onReset: () => void;
 }) {
   const num = (fields: NumField[]) => <div className="fields">{fields.map(field =>
@@ -174,12 +179,12 @@ export function AdvancedSettings({ options, set, labels, customized, onReset }: 
     {labels.length > 0 && <div className="row">{labels.map((label, index) => <span className="chip plain" key={label}>
       <span className="swatch" style={{ background: classColor(index), width: 9, height: 9 }} />{label}</span>)}</div>}
 
-    <Section icon="layers" title="Dataset" summary={`${train}/${options.validation_percent}/${options.test_percent} split`}>
-      <div className="split-bar" aria-hidden="true">
+    <Section icon="layers" title="Dataset" summary={oneShot ? 'Generated samples' : `${train}/${options.validation_percent}/${options.test_percent} split`}>
+      {!oneShot && <div className="split-bar" aria-hidden="true">
         <span className="tr" style={{ width: `${Math.max(0, train)}%` }}>Study {train}%</span>
         <span className="va" style={{ width: `${options.validation_percent}%` }}>Check {options.validation_percent}%</span>
         {options.test_percent > 0 && <span className="te" style={{ width: `${options.test_percent}%` }}>Test {options.test_percent}%</span>}
-      </div>
+      </div>}
       {num([
         n('seed', 'Random seed', 0, 2147483647, 1, 'Same seed gives the same split'),
         n('min_box_px', 'Ignore boxes smaller than (px)', 0, 128, 1, 'Measured at the training image size'),

@@ -61,7 +61,7 @@ export function TestStep({ project, orgId, datasetId, models }: {
         <h1 style={{ marginTop: '.3rem' }}>Test your model</h1>
         <p>Try photos the model has never seen. Check that it finds the right objects before you use it.</p>
       </div>
-      {model && <a className="btn" href={projectHref(orgId, datasetId, 'use')}>Next: Use model <Icon name="arrow" /></a>}
+      {model && <a className="btn" href={`${projectHref(orgId, datasetId, 'use')}?model=${encodeURIComponent(model.id)}`}>Next: Use model <Icon name="arrow" /></a>}
     </header>
     {!model ? <NoModelYet orgId={orgId} datasetId={datasetId} /> : <div className="test-layout">
       <aside className="stack" style={{ gap: '1rem' }}>
@@ -71,11 +71,12 @@ export function TestStep({ project, orgId, datasetId, models }: {
         </section>
         <div className="notice small"><Icon name="info" /><span>If it misses objects, add more photos like the ones it struggles with, label them, and train again.</span></div>
       </aside>
-      <ModelTester key={model.id} orgId={orgId} datasetId={datasetId} model={model} labels={project.labels} kindOf={project.kindOf} />
+      <ModelTester key={model.id} orgId={orgId} datasetId={datasetId} model={model}
+        labels={model.model_classes ?? project.labels} kindOf={project.kindOf} />
     </div>}
     {model && <ImproveCard orgId={orgId} datasetId={datasetId} />}
     {models.length > 1 && <section className="card">
-      <div className="card-head"><h2>Compare versions</h2><span className="muted small">Scores from each run’s held-out test photos</span></div>
+      <div className="card-head"><h2>Compare versions</h2></div>
       <ScoreTable models={models} />
     </section>}
   </main>;

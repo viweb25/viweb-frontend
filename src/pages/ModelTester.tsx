@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { analyzeImage } from '../services/api/inspection';
 import { makeJpeg } from '../inspectionImage';
-import { ENGINE_NAMES, jobEngine, previewTrainedModel, type ModelCheck, type TrainingJob } from '../services/api/trainingDatasets';
+import { ENGINE_NAMES, EVALUATION_SOURCE, jobEngine, previewTrainedModel, type ModelCheck, type TrainingJob } from '../services/api/trainingDatasets';
 import { Icon } from '../ui/Icon';
-import { ErrorBox, QUALITY, UNREADABLE_IMAGE_MESSAGE, colorFor, errorText, kindVerdict, percent, qualityBand, timeAgo, useObjectUrl } from '../ui/common';
+import { ErrorBox, UNREADABLE_IMAGE_MESSAGE, colorFor, errorText, kindVerdict, percent, timeAgo, useObjectUrl } from '../ui/common';
 
 export function versionName(model: TrainingJob, models: TrainingJob[]) {
   return model.version_name || `Version ${models.length - models.indexOf(model)}`;
@@ -26,7 +26,7 @@ export function VersionList({ models, selected, onSelect }: {
           </strong>
           <small>{ENGINE_NAMES[jobEngine(model)]} · {timeAgo(model.finished_at ?? model.created_at)}</small>
         </span>
-        <span className="score" title="Test score">{score === undefined ? '' : QUALITY[qualityBand(score)]}</span>
+        <span className="score" title={model.dataset_report ? EVALUATION_SOURCE[model.dataset_report.evaluation_source] : 'Detection score'}>{score === undefined ? '' : percent(score, 1)}</span>
       </button>;
     })}
   </div>;
@@ -363,16 +363,20 @@ export function ScoreTable({ models }: { models: TrainingJob[] }) {
   const hasLoss = models.some(model => model.evaluation?.validation_loss !== undefined);
   const hasMap = models.some(model => model.evaluation?.['metrics/mAP50-95(B)'] !== undefined);
   return <div className="table-wrap"><table className="data">
-    <thead><tr><th>Version</th><th>Detector</th>
+    <thead><tr><th>Version</th><th>Detector</th><th>Dataset revision</th><th>Scored on</th>
       {hasLoss && <><th>Validation loss</th><th>Test loss</th></>}
       {hasMap && <><th>Precision</th><th>Recall</th><th>mAP50</th><th>mAP50–95</th></>}
     </tr></thead>
     <tbody>{models.map(model => {
       const value = (key: string) => model.evaluation?.[`metrics/${key}(B)`];
       const score = value('mAP50-95');
+      const report = model.dataset_report;
+      const imageCount = report && (report.test_images || report.validation_images);
       return <tr key={model.id}>
         <td><strong>{versionName(model, models)}</strong></td>
         <td>{ENGINE_NAMES[jobEngine(model)]}</td>
+        <td>{model.dataset_revision}</td>
+        <td>{report ? `${EVALUATION_SOURCE[report.evaluation_source]} (${imageCount})` : '—'}</td>
         {hasLoss && <><td>{model.evaluation?.validation_loss?.toFixed(3) ?? '—'}</td><td>{model.evaluation?.test_loss?.toFixed(3) ?? '—'}</td></>}
         {hasMap && <><td>{percent(value('precision'), 1)}</td><td>{percent(value('recall'), 1)}</td>
           <td>{percent(value('mAP50'), 1)}</td><td>{percent(score, 1)}</td></>}

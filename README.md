@@ -44,22 +44,25 @@ and a pass or fail decision against the reference.
 2. Select **New project**. Name it, optionally pick a template (Safety gear,
    Manufacturing, Bottling, ...) and list the classes to find. Each class gets a
    color and a number key for labeling.
-3. Every project walks through five steps shown in the top bar:
-   - **Upload**: drop photos (up to 200). Duplicates are skipped and blurry photos flagged.
-     Dataset details include production line, station, part number, revision,
-     camera, lighting, capture batch, and shift.
-   - **Label**: choose a class (keys 1-9), drag a box around each object, press Enter
+3. Work through the project steps in the top bar.
+   - **Set up** defines what the model will detect and saves the production line,
+     station, part number, revision, camera, lighting, capture batch and shift.
+   - **Photos** accepts up to 200 photos, skips duplicates and flags blurry images.
+     Select photos from another capture session and choose **Reserve for testing**
+     to use them for final evaluation.
+   - **Label** lets you choose a class (keys 1-9), drag a box around each object, press Enter
      for the next photo, or E for "Nothing here". Changes save automatically.
-     After a first model exists, **Auto-label** suggests boxes.
-   - **Train**: select RT-DETR R18 or YOLO 11, choose a preset and press
+     Label reserved photos by hand. After a first model exists, the model can suggest
+     boxes on the other photos. Review suggestions before starting training.
+   - **Train** lets you select RT-DETR R18 or YOLO 11, choose a preset and press
      **Start training**. YOLO also offers expert controls for augmentation,
-     loss weights and optimization.
-     The progress screen shows percent done, plain-language stages and a
-     Low / OK / Good / Great quality bar. Training continues if the page is closed.
-   - **Test**: upload a photo or use a live camera. Choose **Find and count** or
+     loss weights and optimization. The trainer reports which split supplied the
+     detection score and how many images were in each split.
+   - **Test** lets you upload a photo or use a live camera. Choose **Find and count** or
      **Pass / fail check** against a good training photo, and adjust confidence.
-   - **Use**: download the RT-DETR ZIP bundle or YOLO weights, copy a Python
-     snippet, or open **Inspect**.
+   - **Use** lets you download the selected model or create an inspection program
+     that uses that exact version. In the program editor, set the zones and expected
+     counts, test a draft, and publish it for operators.
 4. **Inspect** (top menu) checks parts with any trained model from a photo or camera.
    **Workspace** lists team members and lets you switch workspaces or sign out.
 
@@ -72,12 +75,18 @@ Camera access requires HTTPS or localhost.
 | Sign in / sign up | `src/auth/AuthScreen.tsx`, session in `src/context/SessionContext.tsx` |
 | Top bar, routing, account menu | `src/App.tsx`, routes in `src/ui/common.tsx` (`/`, `/inspect`, `/team`, `/projects/<org>/<project>/<step>`) |
 | Projects dashboard | `src/pages/Dashboard.tsx` |
-| Project state, autosave, stepper | `src/pages/ProjectStudio.tsx` |
+| Project state and autosave | `src/pages/project/useProject.ts` |
 | Steps | `src/pages/steps/{Upload,Label,Train,Test,Use}Step.tsx` |
 | Model testing and camera | `src/pages/ModelTester.tsx`, `src/pages/Inspect.tsx` |
 | Workspace and team | `src/pages/Team.tsx`, current workspace in `src/context/WorkspaceContext.tsx` |
 | Design system (light orange, white, black text) | `src/theme.css`, icons in `src/ui/Icon.tsx` |
 
+The API controller validates requests and the workspace session. Training use cases
+check reviewed labels and lock a specific dataset revision through the repository.
+The worker trains from that snapshot, records which split it evaluated and exports
+the checkpoint. Inspection programs use the checkpoint's class list and store a
+published revision with the model, thresholds and zone rules. Operators use that
+published revision, and reviewed inspection photos can feed the next dataset revision.
 
 ## Browser smoke test
 

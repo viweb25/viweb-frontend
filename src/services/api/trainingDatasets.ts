@@ -10,6 +10,7 @@ export type TrainingPhoto = {
   digest: string;
   reviewed: boolean;
   boxes: Box[];
+  holdout?: boolean;
 };
 
 export type ClassKind = 'good' | 'defect' | 'object';
@@ -101,6 +102,20 @@ export function saveTrainingDataset(orgId: string, dataset: TrainingDataset) {
 
 export type ReferenceView = { id: string; name: string; counts: Record<string, number> };
 
+export type DatasetReport = {
+  train_images: number;
+  validation_images: number;
+  test_images: number;
+  evaluation_source: 'reserved_test' | 'automatic_test' | 'validation' | 'synthetic_validation';
+};
+
+export const EVALUATION_SOURCE: Record<DatasetReport['evaluation_source'], string> = {
+  reserved_test: 'Reserved test photos',
+  automatic_test: 'Automatic test split',
+  validation: 'Validation photos',
+  synthetic_validation: 'Generated validation images',
+};
+
 export type TrainingJob = {
   id: string;
   dataset_revision: number;
@@ -111,6 +126,9 @@ export type TrainingJob = {
   finished_at: string | null;
   reference_views: ReferenceView[];
   evaluation?: Record<string, number> | null;
+  dataset_report?: DatasetReport | null;
+  model_classes?: string[] | null;
+  defect_classes?: string[] | null;
   version_name?: string;
   notes?: string;
   options?: TrainingOptions | null;

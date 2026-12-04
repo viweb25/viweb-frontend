@@ -21,7 +21,9 @@ import './teach.css';
 import { uuid } from './uuid';
 
 const POLL_MS = 3000;
+const COMMON_PARTS = ['circuit breaker', 'wire', 'bolt', 'screw', 'terminal block', 'relay', 'switch', 'fan', 'fuse', 'connector'];
 const cleanName = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 80);
+const splitNames = (value: string) => value.split(/[,\n]/).map(cleanName).filter(Boolean);
 
 async function toJpeg(photo: File) {
   const bitmap = await createImageBitmap(photo);
@@ -157,16 +159,21 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
   const [details, setDetails] = useState(false);
   const [classSearch, setClassSearch] = useState('');
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
-  const [scanAttempt, setScanAttempt] = useState(0);
+  const [lookFor, setLookFor] = useState('');
+  const [scanRequest, setScanRequest] = useState<{ names: string[] } | null>(null);
+  const discoveryController = useRef<AbortController | null>(null);
   const [teaching, setTeaching] = useState(false);
   const [teachError, setTeachError] = useState('');
   const [pollError, setPollError] = useState('');
   const [view, setView] = useState<'label' | 'test'>('label');
-  const [hot, setHot] = useState<number | null>(null);
+  const [highlighted, setHighlighted] = useState<string[]>([]);
+  const [showReviewWarning, setShowReviewWarning] = useState(false);
+  const reviewPanel = useRef<HTMLElement>(null);
   const [photoSize, setPhotoSize] = useState<{ width: number; height: number } | null>(null);
   // Labels live only in this page until Train model saves them.
   const [unsaved, setUnsaved] = useState(false);
-  useLeaveGuard(unsaved, 'Your labels are not saved until you train the model. Leave this page and lose them?');
+  useLeaveGuard(unsaved || marks.some(mark => mark.needsReview),
+    'Your labels are not saved until you train the model. Leave this page and lose them?');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -192,23 +199,34 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
   const job = loaded?.job;
   const jobActive = job?.status === 'queued' || job?.status === 'running';
   const photo = loaded?.dataset.photos[0];
-  const scanPhotoId = canEdit && loaded?.dataset.photos.length === 1 && !loaded.defect && !job
-    && photo?.boxes.length === 0 ? photo.id : undefined;
+  const autoScan = !loaded?.defect && !job && photo?.boxes.length === 0;
+  const scanPhotoId = canEdit && loaded?.dataset.photos.length === 1 && !photo?.holdout && !jobActive
+    && (autoScan || scanRequest) ? photo?.id : undefined;
 
   useEffect(() => {
     if (!scanPhotoId) return;
     const controller = new AbortController();
+    discoveryController.current = controller;
+    const wanted = scanRequest?.names ?? [];
+    const spelling = new Map(wanted.map(name => [name.toLowerCase(), name]));
     setDiscovery({ status: 'finding', message: '' });
-    suggestParts(orgId, datasetId, scanPhotoId, [], controller.signal).then(({ parts }) => {
+    suggestParts(orgId, datasetId, scanPhotoId, wanted, controller.signal).then(({ parts, named }) => {
       if (controller.signal.aborted) return;
-      const suggestions = parts.map(({ x1, y1, x2, y2, group, inner }) => ({ id: uuid(), x1, y1, x2, y2, group, inner }));
-      setMarks(current => [
-        ...current,
-        ...suggestions.filter(part => !current.some(mark => overlap(mark, part) > 0.6)),
-      ]);
+      const suggestions: Mark[] = parts.map(({ x1, y1, x2, y2, group, inner, label }) => ({
+        id: uuid(), x1, y1, x2, y2, group, inner,
+        ...(named && label && !inner ? { label: spelling.get(label.toLowerCase()) ?? label, needsReview: true } : {}),
+      }));
+      setMarks(current => {
+        if (!suggestions.length) return current;
+        const kept = wanted.length && named
+          ? current.filter(mark => mark.label || mark.group === undefined)
+          : current;
+        return [...kept, ...suggestions.filter(part => !kept.some(mark => overlap(mark, part) > 0.6))];
+      });
       setDiscovery({
         status: 'ready',
-        message: parts.length ? '' : 'AI found no clear parts. Draw a box around each visible part.',
+        message: wanted.length && !named ? 'Finding parts by name is unavailable. You can label the boxes by hand.'
+          : parts.length ? '' : 'AI found no clear parts. Draw a box around each visible part.',
       });
     }).catch(cause => {
       if (!controller.signal.aborted) setDiscovery({
@@ -216,8 +234,11 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
         message: errorText(cause, 'Could not find parts automatically. You can draw boxes by hand.'),
       });
     });
-    return () => controller.abort();
-  }, [orgId, datasetId, scanPhotoId, scanAttempt]);
+    return () => {
+      controller.abort();
+      if (discoveryController.current === controller) discoveryController.current = null;
+    };
+  }, [orgId, datasetId, scanPhotoId, scanRequest]);
 
   useEffect(() => {
     if (!jobActive) return;
@@ -256,32 +277,51 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
   const names = [...new Set([...(dataset.classes ?? []), ...named.map(mark => mark.label!)])];
   const colorOf = (name: string) => classColor(Math.max(0, names.indexOf(name)));
   const groups = unnamedGroups(unnamed);
+  const unchecked = named.filter(mark => mark.needsReview);
+  const namesToFind = splitNames(lookFor);
   const current = visible.find(mark => mark.id === selected);
   const photoUrl = trainingPhotoUrl(orgId, datasetId, photo.id);
   const finding = Boolean(scanPhotoId && (!discovery || discovery.status === 'finding'));
-  const editing = canEdit && !finding && !teaching && !jobActive;
+  const editing = canEdit && !photo.holdout && !finding && !teaching && !jobActive;
   const canTrain = editing && named.length > 0 && unnamed.length === 0;
   const multiPhoto = dataset.photos.length > 1;
+
+  function beginScan(wanted: string[]) {
+    setSelected(null);
+    setHighlighted([]);
+    setDiscovery({ status: 'finding', message: '' });
+    setScanRequest({ names: wanted });
+  }
+
+  function toggleSearchName(name: string) {
+    const matches = (value: string) => value.toLowerCase() === name.toLowerCase();
+    setLookFor((namesToFind.some(matches) ? namesToFind.filter(value => !matches(value)) : [...namesToFind, name]).join(', '));
+  }
 
   function assignName(ids: string[], value: string) {
     const clean = cleanName(value);
     const label = names.find(name => name.toLowerCase() === clean.toLowerCase()) ?? clean;
     if (!label) return;
-    setMarks(list => list.map(mark => ids.includes(mark.id) ? { ...mark, label } : mark));
+    setMarks(list => list.map(mark => ids.includes(mark.id) ? { ...mark, label, needsReview: false } : mark));
     setUnsaved(true);
     setSelected(null);
-    setHot(null);
+    setHighlighted([]);
   }
 
   function removeMarks(ids: string[]) {
     setMarks(list => list.filter(mark => !ids.includes(mark.id)));
     setUnsaved(true);
     setSelected(null);
-    setHot(null);
+    setHighlighted([]);
   }
 
-  async function train() {
+  async function train(acceptUnchecked = false) {
     if (!canTrain || !photo || multiPhoto) return;
+    if (unchecked.length && !acceptUnchecked) {
+      setShowReviewWarning(true);
+      return;
+    }
+    setShowReviewWarning(false);
     setTeaching(true);
     setTeachError('');
     try {
@@ -295,6 +335,9 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
       const draft = { ...dataset, classes, class_info: classInfo, photos: [{ ...photo, boxes, reviewed: true }] };
       const saved = await saveTrainingDataset(orgId, draft);
       setLoaded(current => current && { ...current, dataset: { ...draft, revision: saved.revision } });
+      setMarks(list => list.map(mark => mark.needsReview ? { ...mark, needsReview: false } : mark));
+      setScanRequest(null);
+      setDiscovery(null);
       setUnsaved(false);
       const nextJob = await startTrainingJob(orgId, datasetId, saved.revision, {
         ...optionsFor('fast', 'rtdetr'), version_name: 'Taught from one photo', one_shot: ONE_SHOT_DEFAULTS,
@@ -314,17 +357,43 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
       {view === 'test' && canEdit && !jobActive && <button type="button" className="btn ghost" onClick={() => setView('label')}>
         <Icon name="tag" /> Edit labels
       </button>}
-      {view === 'label' && (job?.status === 'succeeded' || defect) && <button type="button" className="btn ghost" disabled={teaching}
+      {view === 'label' && (job?.status === 'succeeded' || defect) && <button type="button" className="btn ghost" disabled={teaching || finding}
         onClick={() => setView('test')}><Icon name="target" /> Test a photo</button>}
     </header>
     <Steps current={teaching || (view === 'test' && job && job.status !== 'succeeded') ? 3 : view === 'test' ? 4 : 2} />
+    <datalist id="teach-part-names">{names.map(name => <option key={name} value={name} />)}</datalist>
 
     {view === 'label' ? <div className="teach-columns">
       <section className="card teach-photo">
-        {finding && <Loading label="Finding parts in the reference photo…" />}
+        {photo.holdout && <div className="notice">
+          <span className="spacer">This photo will be used to test the model.</span>
+          <a className="btn ghost small" href={`${projectHref(orgId, datasetId, 'label')}?photo=${encodeURIComponent(photo.id)}`}>Label test photo</a>
+        </div>}
+        {finding && <div className="row teach-search-actions">
+          <Loading label="Finding parts in the reference photo…" />
+          <button type="button" className="btn ghost" onClick={() => {
+            discoveryController.current?.abort();
+            setDiscovery({ status: 'ready', message: 'Part search canceled.' });
+          }}>Cancel search</button>
+        </div>}
         {discovery?.status === 'error' && <ErrorBox message={discovery.message}
-          onRetry={() => setScanAttempt(value => value + 1)} />}
+          onRetry={editing ? () => beginScan(scanRequest?.names ?? []) : undefined} />}
         {discovery?.status === 'ready' && discovery.message && <p role="status" className="small">{discovery.message}</p>}
+        {editing && !multiPhoto && <form className="stack teach-search" onSubmit={event => {
+          event.preventDefault();
+          const unique = new Map(namesToFind.map(name => [name.toLowerCase(), name]));
+          if (unique.size) beginScan([...unique.values()].slice(0, 20));
+        }}>
+          <label className="field">Part names to find
+            <input value={lookFor} onChange={event => setLookFor(event.target.value)} placeholder="Bolt, relay, fan" />
+          </label>
+          <div className="name-chips" aria-label="Common part names">
+            {COMMON_PARTS.map(name => <button type="button" className="name-chip" key={name}
+              aria-pressed={namesToFind.some(value => value.toLowerCase() === name)}
+              onClick={() => toggleSearchName(name)}>{name}</button>)}
+          </div>
+          <div><button type="submit" className="btn" disabled={!namesToFind.length}><Icon name="wand" /> Find and name parts</button></div>
+        </form>}
         <div className="label-review-toolbar"><span><Icon name="tag" /> {named.length} labeled · {unnamed.length} to review</span>
         {marks.some(mark => mark.inner && !mark.label) && <label className="check">
           <input type="checkbox" checked={details} disabled={!editing} onChange={event => {
@@ -337,7 +406,7 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
             setMarks([...next, ...marks.filter(mark => !visible.includes(mark))]);
             setUnsaved(true);
           } : undefined}
-          onSelect={setSelected} selected={selected} colorOf={colorOf} hot={hot} onSize={setPhotoSize} />
+          onSelect={setSelected} selected={selected} colorOf={colorOf} highlighted={highlighted} onSize={setPhotoSize} />
         {editing && <p className="small muted">Select a box to label or remove it. Drag to mark a part the AI missed.</p>}
       </section>
       <aside className="stack">
@@ -347,8 +416,14 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
             [current.id, ...unnamed.filter(mark => alike && current.group !== undefined && mark.group === current.group).map(mark => mark.id)], label,
           )}
           onRemove={() => removeMarks([current.id])} onClose={() => setSelected(null)} />}
-        {editing && !current && groups.length > 0 && <GroupList groups={groups} names={names} photoUrl={photoUrl}
-          size={photoSize} onHot={setHot} onSelect={setSelected} onName={assignName} onDrop={removeMarks} />}
+        {editing && unchecked.length > 0 && <section className="card group-list" aria-label="Names given by AI" ref={reviewPanel} tabIndex={-1}>
+          <h2>Names given by AI</h2>
+          <ul>{[...new Set(unchecked.map(mark => mark.label!))].map(label => <AiNameRow key={label} label={label}
+            boxes={unchecked.filter(mark => mark.label === label)} photoUrl={photoUrl} size={photoSize} color={colorOf(label)}
+            onHighlight={setHighlighted} onSelect={setSelected} onName={assignName} onDrop={removeMarks} />)}</ul>
+        </section>}
+        {editing && !current && groups.length > 0 && <GroupList groups={groups} photoUrl={photoUrl}
+          size={photoSize} onHighlight={setHighlighted} onSelect={setSelected} onName={assignName} onDrop={removeMarks} />}
 
         <section className="card teach-go">
           <h2>Train the detector</h2>
@@ -367,7 +442,17 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
             : canEdit && <button type="button" className="btn dark large block" disabled={!canTrain} onClick={() => void train()}>
               {teaching ? <><span className="spinner" /> Preparing dataset…</> : <><Icon name="bolt" /> Train model</>}
             </button>}
-          {!finding && !multiPhoto && canEdit && <small className="muted">{unnamed.length > 0
+          {showReviewWarning && canTrain && unchecked.length > 0 && <div className="stack teach-review-warning" role="group" aria-label="Review before training">
+            <p role="status">{unchecked.length} {unchecked.length === 1 ? 'part has' : 'parts have'} an AI name you haven’t checked.</p>
+            <div className="row teach-search-actions">
+              <button type="button" className="btn small" onClick={() => {
+                setShowReviewWarning(false);
+                reviewPanel.current?.focus();
+              }}>Check names first</button>
+              <button type="button" className="btn ghost small" onClick={() => void train(true)}>Train anyway</button>
+            </div>
+          </div>}
+          {!finding && !multiPhoto && canEdit && !photo.holdout && <small className="muted">{unnamed.length > 0
             ? `Label or remove the ${unnamed.length} remaining ${unnamed.length === 1 ? 'box' : 'boxes'}.`
             : named.length > 0 ? 'RT-DETR trains on labeled samples generated from this photo.' : 'Mark and label at least one part.'}</small>}
         </section>
@@ -416,35 +501,73 @@ function Crop({ src, box, size }: { src: string; box: Mark; size: { width: numbe
   </svg>;
 }
 
-function GroupList({ groups, names, photoUrl, size, onHot, onSelect, onName, onDrop }: {
-  groups: Group[]; names: string[]; photoUrl: string;
+function AiNameRow({ label, boxes, color, photoUrl, size, onHighlight, onSelect, onName, onDrop }: {
+  label: string; boxes: Mark[]; color: string; photoUrl: string;
   size: { width: number; height: number } | null;
-  onHot: (group: number | null) => void; onSelect: (id: string) => void;
+  onHighlight: (ids: string[]) => void; onSelect: (id: string) => void;
+  onName: (ids: string[], name: string) => void; onDrop: (ids: string[]) => void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(label);
+  const ids = boxes.map(box => box.id);
+  const count = `${boxes.length} ${boxes.length === 1 ? 'box' : 'boxes'}`;
+  return <li className="group-row" style={{ ['--group' as string]: color }}
+    onMouseEnter={() => onHighlight(ids)} onMouseLeave={() => onHighlight([])}
+    onFocus={() => onHighlight(ids)} onBlur={() => onHighlight([])}>
+    <div className="row">
+      <button type="button" className="group-crop-button" onClick={() => onSelect(boxes[0].id)} aria-label={`Select a box named ${label}`}>
+        <Crop src={photoUrl} box={boxes[0]} size={size} />
+      </button>
+      <b className="spacer">{label}</b><small className="muted">{count}</small>
+    </div>
+    {renaming ? <form className="row group-name-form" onSubmit={event => {
+      event.preventDefault();
+      if (cleanName(draft)) onName(ids, draft);
+    }}>
+      <input className="spacer" list="teach-part-names" maxLength={80} autoFocus
+        value={draft} onChange={event => setDraft(event.target.value)} aria-label={`New name for ${label}`} />
+      <button type="submit" className="btn dark small" disabled={!cleanName(draft)}>Rename</button>
+      <button type="button" className="btn ghost small" onClick={() => setRenaming(false)}>Back</button>
+    </form> : <div className="row teach-search-actions">
+      <button type="button" className="btn dark small" onClick={() => onName(ids, label)} aria-label={`Confirm ${count} named ${label}`}>
+        <Icon name="check" /> Confirm
+      </button>
+      <button type="button" className="btn small" onClick={() => setRenaming(true)} aria-label={`Rename ${count} named ${label}`}>Rename</button>
+      <button type="button" className="btn ghost small" onClick={() => onDrop(ids)} aria-label={`Remove ${count} named ${label}`}>
+        <Icon name="trash" />
+      </button>
+    </div>}
+  </li>;
+}
+
+function GroupList({ groups, photoUrl, size, onHighlight, onSelect, onName, onDrop }: {
+  groups: Group[]; photoUrl: string;
+  size: { width: number; height: number } | null;
+  onHighlight: (ids: string[]) => void; onSelect: (id: string) => void;
   onName: (boxes: string[], name: string) => void; onDrop: (boxes: string[]) => void;
 }) {
   return <section className="card group-list" aria-label="Name the parts">
     <h2>Name the parts</h2>
     <p className="small muted">Use one class for a group of matching parts, or select a crop to label it individually.</p>
-    <datalist id="teach-part-names">{names.map(name => <option key={name} value={name} />)}</datalist>
     <ul>
       {groups.map(({ group, boxes }) => <GroupRow key={group} group={group} boxes={boxes}
-        photoUrl={photoUrl} size={size} onHot={onHot} onSelect={onSelect} onName={onName} onDrop={onDrop} />)}
+        photoUrl={photoUrl} size={size} onHighlight={onHighlight} onSelect={onSelect} onName={onName} onDrop={onDrop} />)}
     </ul>
   </section>;
 }
 
-function GroupRow({ group, boxes, photoUrl, size, onHot, onSelect, onName, onDrop }: {
+function GroupRow({ group, boxes, photoUrl, size, onHighlight, onSelect, onName, onDrop }: {
   group: number; boxes: Mark[]; photoUrl: string;
   size: { width: number; height: number } | null;
-  onHot: (group: number | null) => void; onSelect: (id: string) => void;
+  onHighlight: (ids: string[]) => void; onSelect: (id: string) => void;
   onName: (boxes: string[], name: string) => void; onDrop: (boxes: string[]) => void;
 }) {
   const [draft, setDraft] = useState('');
   const ids = boxes.map(box => box.id);
   const what = boxes.length === 1 ? '1 part' : `${boxes.length} parts`;
   return <li className="group-row" style={{ ['--group' as string]: groupHue(group) }}
-    onMouseEnter={() => onHot(group)} onMouseLeave={() => onHot(null)}
-    onFocus={() => onHot(group)} onBlur={() => onHot(null)}>
+    onMouseEnter={() => onHighlight(ids)} onMouseLeave={() => onHighlight([])}
+    onFocus={() => onHighlight(ids)} onBlur={() => onHighlight([])}>
     <div className="group-crops">
       {boxes.map((box, index) => <button type="button" className="group-crop-button" key={box.id}
         onClick={() => onSelect(box.id)} aria-label={`Select part ${index + 1} of ${boxes.length}`}>
@@ -475,8 +598,13 @@ function NamePart({ mark, names, colorOf, alike, onName, onRemove, onClose }: {
   useEffect(() => { input.current?.focus(); }, []);
   const suggestions = names.filter(name => name !== mark.label);
   return <section className="card name-part" aria-label="Label selected part">
-    <div className="row"><h2 className="spacer">{mark.label ? `Rename “${mark.label}”` : 'Label this part'}</h2>
+    <div className="row"><h2 className="spacer">{mark.needsReview ? `Check “${mark.label}”` : mark.label ? `Rename “${mark.label}”` : 'Label this part'}</h2>
       <button type="button" className="btn ghost small" aria-label="Close" onClick={onClose}><Icon name="close" /></button></div>
+    {mark.needsReview && mark.label && <div>
+      <button type="button" className="btn dark small" onClick={() => onName(mark.label!, false)}>
+        <Icon name="check" /> Confirm {mark.label}
+      </button>
+    </div>}
     {suggestions.length > 0 && <div className="name-chips">
       {suggestions.map(name => <button key={name} type="button" className="name-chip" onClick={() => onName(name, all)}>
         <span className="swatch" style={{ background: colorOf(name) }} />{name}</button>)}

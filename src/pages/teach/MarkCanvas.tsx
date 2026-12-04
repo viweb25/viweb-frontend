@@ -13,13 +13,15 @@ export type Mark = {
   group?: number;
   /** A detail inside a bigger part (fan blade, switch lever). */
   inner?: boolean;
+  /** A name suggested by AI that an operator has yet to check. */
+  needsReview?: boolean;
 };
 export type Overlay = { kind: 'defect' | 'found'; label: string; color?: string; x1: number; y1: number; x2: number; y2: number };
 
 const MIN_SIZE = 0.01;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
-export function MarkCanvas({ src, marks, onChange, onSelect, selected, colorOf, overlays = [], heatmap, alt, hot, onSize }: {
+export function MarkCanvas({ src, marks, onChange, onSelect, selected, colorOf, overlays = [], heatmap, alt, highlighted, onSize }: {
   src: string;
   marks: Mark[];
   onChange?: (marks: Mark[]) => void;
@@ -30,8 +32,8 @@ export function MarkCanvas({ src, marks, onChange, onSelect, selected, colorOf, 
   overlays?: Overlay[];
   heatmap?: string | null;
   alt: string;
-  /** Look-alike group to highlight (hovered in the group list). */
-  hot?: number | null;
+  /** Boxes in the hovered or focused row. */
+  highlighted?: string[];
   /** Natural photo size, once loaded. */
   onSize?: (size: { width: number; height: number }) => void;
 }) {
@@ -86,16 +88,18 @@ export function MarkCanvas({ src, marks, onChange, onSelect, selected, colorOf, 
         const unnamed = !mark.label;
         const groupColor = unnamed && mark.group !== undefined ? groupHue(mark.group) : undefined;
         return <div key={mark.id}
-          className={`mc-box object${unnamed ? ' unnamed' : ''}${mark.id === selected ? ' selected' : ''}${hot != null && unnamed && mark.group === hot ? ' hot' : ''}`}
+          className={`mc-box object${unnamed ? ' unnamed' : ''}${mark.needsReview ? ' needs-review' : ''}${mark.id === selected ? ' selected' : ''}${highlighted?.includes(mark.id) ? ' hot' : ''}${tagPosition(mark)}`}
           style={{ ...place(mark), ...(color ? { borderColor: color, ['--tag' as string]: color } : {}), ...(groupColor ? { ['--group' as string]: groupColor } : {}) }}>
-          {mark.label && <span className="mc-tag">{mark.label}</span>}
+          {mark.label && <span className="mc-tag">
+            {mark.needsReview && <span role="img" aria-label="AI name awaiting review">✨ </span>}{mark.label}
+          </span>}
           {onChange && mark !== draft && mark.id === selected && <button type="button" className="mc-remove"
             aria-label="Remove this box" onClick={() => { onChange(marks.filter(item => item.id !== mark.id)); onSelect?.(null); }}>
             <Icon name="close" size={12} />
           </button>}
         </div>;
       })}
-      {overlays.map((item, index) => <div key={index} className={`mc-box ${item.kind}`}
+      {overlays.map((item, index) => <div key={index} className={`mc-box ${item.kind}${tagPosition(item)}`}
         style={{ ...place(item), ...(item.color ? { borderColor: item.color, ['--tag' as string]: item.color } : {}) }}>
         <span className="mc-tag">{item.label}</span>
       </div>)}
@@ -109,6 +113,11 @@ function corners(a: { x: number; y: number }, b: { x: number; y: number }) {
 
 function place(box: { x1: number; y1: number; x2: number; y2: number }) {
   return { left: `${box.x1 * 100}%`, top: `${box.y1 * 100}%`, width: `${(box.x2 - box.x1) * 100}%`, height: `${(box.y2 - box.y1) * 100}%` };
+}
+
+function tagPosition(box: { x1: number; x2: number; y1: number }) {
+  const alignRight = box.x2 > 0.85 && box.x1 > 0.5;
+  return `${alignRight ? ' tag-right' : ''}${box.y1 < 0.05 ? ' tag-inside' : ''}`;
 }
 
 /** A steady, distinct colour per look-alike group (golden-angle hues). */

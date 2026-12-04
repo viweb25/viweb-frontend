@@ -12,11 +12,14 @@ import { DemoTester, ModelTester, versionName } from './ModelTester';
 export function Inspect() {
   const { searchParams } = new URL(useLocation(), window.location.origin);
   const project = searchParams.get('project') ?? '';
+  const model = searchParams.get('model') ?? '';
   const trained = searchParams.get('mode') === 'trained' || Boolean(project);
-  return <InspectionWorkspace key={`${project}/${trained}`} initialProject={project} trained={trained} />;
+  return <InspectionWorkspace key={`${project}/${model}/${trained}`} initialProject={project} initialModel={model} trained={trained} />;
 }
 
-function InspectionWorkspace({ initialProject, trained }: { initialProject: string; trained: boolean }) {
+function InspectionWorkspace({ initialProject, initialModel, trained }: {
+  initialProject: string; initialModel: string; trained: boolean;
+}) {
   const [mode, setMode] = useState<'demo' | 'trained'>(() => trained ? 'trained' : 'demo');
 
   return <main className="page wide">
@@ -28,17 +31,17 @@ function InspectionWorkspace({ initialProject, trained }: { initialProject: stri
         <button type="button" aria-pressed={mode === 'demo'} onClick={() => setMode('demo')}>Detection demo</button>
         <button type="button" aria-pressed={mode === 'trained'} onClick={() => setMode('trained')}>Your trained models</button>
       </div>} />
-    {mode === 'demo' ? <DemoTester /> : <TrainedModels initialProject={initialProject} />}
+    {mode === 'demo' ? <DemoTester /> : <TrainedModels initialProject={initialProject} initialModel={initialModel} />}
   </main>;
 }
 
-function TrainedModels({ initialProject }: { initialProject: string }) {
+function TrainedModels({ initialProject, initialModel }: { initialProject: string; initialModel: string }) {
   const { org } = useWorkspace();
   const orgId = org!.org_id;
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [projectId, setProjectId] = useState(initialProject);
   const [models, setModels] = useState<TrainingJob[] | null>(null);
-  const [modelId, setModelId] = useState('');
+  const [modelId, setModelId] = useState(initialModel);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -59,7 +62,6 @@ function TrainedModels({ initialProject }: { initialProject: string }) {
     if (!projectId) return;
     const controller = new AbortController();
     setModels(null);
-    setModelId('');
     setError('');
     listCompletedJobs(orgId, projectId, controller.signal).then(setModels).catch(cause => {
       if (!controller.signal.aborted) setError(errorText(cause, 'Could not load models.'));
@@ -97,7 +99,7 @@ function TrainedModels({ initialProject }: { initialProject: string }) {
         <span className="spacer" />
         <a className="btn link small" href={projectHref(orgId, project.id, 'test')}>Open project <Icon name="arrow" /></a>
       </div>
-      <ModelTester key={model.id} orgId={orgId} datasetId={project.id} model={model} labels={project.classes}
+      <ModelTester key={model.id} orgId={orgId} datasetId={project.id} model={model} labels={model.model_classes ?? project.classes}
         kindOf={label => project.class_info?.[label]?.kind ?? 'object'} />
     </>}
   </>;

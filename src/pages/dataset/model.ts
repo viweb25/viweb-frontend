@@ -81,9 +81,10 @@ export function datasetStats(photos: Photo[], labels: string[], fallback: string
   };
 }
 
-export type Filter = { tab: Tab; label: string; query: string };
+export type Filter = { tab: Tab; label: string; query: string; holdout?: boolean };
 
 export function matches(photo: Photo, filter: Filter, fallback: string) {
+  if (filter.holdout && !photo.holdout) return false;
   if (filter.tab !== 'all' && photoState(photo) !== filter.tab) return false;
   if (filter.label && !photo.boxes.some(box => boxLabel(box.label, fallback) === filter.label)) return false;
   const query = filter.query.trim().toLowerCase();

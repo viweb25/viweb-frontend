@@ -7,7 +7,7 @@ import {
   type InspectionProgram, type InspectionRun, type Zone,
 } from '../../services/api/inspectionPrograms';
 import {
-  listCompletedJobs, openTrainingDataset, trainingPhotoUrl, type TrainingJob,
+  listCompletedJobs, openTrainingDataset, trainingPhotoUrl, type TrainingDataset, type TrainingJob,
 } from '../../services/api/trainingDatasets';
 import { Icon } from '../../ui/Icon';
 import { ErrorBox, Loading, errorText, percent, projectHref, timeAgo, useObjectUrl, useToast } from '../../ui/common';
@@ -27,6 +27,7 @@ export function ProgramEditor({ programId }: { programId: string }) {
   const toast = useToast();
   const [program, setProgram] = useState<InspectionProgram | null>(null);
   const [models, setModels] = useState<TrainingJob[]>([]);
+  const [dataset, setDataset] = useState<TrainingDataset | null>(null);
   const [layoutUrl, setLayoutUrl] = useState('');
   const [layoutFile, setLayoutFile] = useState<File | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -55,12 +56,14 @@ export function ProgramEditor({ programId }: { programId: string }) {
         if (!controller.signal.aborted) setError(errorText(cause, 'Could not load published revisions.'));
       });
       setSelected(loaded.zones[0]?.id ?? null);
-      const [jobs, dataset] = await Promise.all([
+      const [jobs, sourceDataset] = await Promise.all([
         listCompletedJobs(orgId, loaded.dataset_id, controller.signal).catch(() => []),
         openTrainingDataset(orgId, loaded.dataset_id, controller.signal).catch(() => null),
       ]);
+      if (controller.signal.aborted) return;
       setModels(jobs);
-      const first = dataset?.photos[0];
+      setDataset(sourceDataset);
+      const first = sourceDataset?.photos.find(photo => !photo.holdout);
       if (first) setLayoutUrl(trainingPhotoUrl(orgId, loaded.dataset_id, first.id));
       if (!loaded.zones.length) setDrawing(true);
     }).catch(cause => {
@@ -84,6 +87,17 @@ export function ProgramEditor({ programId }: { programId: string }) {
     setProgram(current => current && update(current));
     setDirty(true);
     setError('');
+  }
+
+  function selectModel(model: TrainingJob) {
+    change(current => {
+      const currentClasses = dataset?.classes?.length ? dataset.classes : dataset ? [dataset.part_name] : current.classes;
+      const classes = model.model_classes ?? currentClasses;
+      const defectClasses = model.defect_classes ?? classes.filter(label => dataset
+        ? dataset.class_info?.[label]?.kind === 'defect'
+        : current.defect_classes.includes(label));
+      return { ...current, model_job_id: model.id, classes, defect_classes: defectClasses };
+    });
   }
 
   function updateZone(id: string, update: (zone: Zone) => Zone) {
@@ -212,13 +226,14 @@ export function ProgramEditor({ programId }: { programId: string }) {
 
   const editing = canEdit && !saving && !busy;
   const hasExpectedCounts = program.zones.some(zone => Object.keys(zone.expected).length > 0);
+  const unavailableLabels = [...new Set(program.zones.flatMap(zone => Object.keys(zone.expected)))].filter(label => !program.classes.includes(label));
   const steps = [
     { label: 'Choose a model', done: !!program.model_job_id },
     { label: 'Draw zones', done: program.zones.length > 0 },
     { label: 'Golden layout', done: hasExpectedCounts },
     { label: 'Publish for inspections', done: !!program.published_revision },
   ];
-  const ready = steps.slice(0, 3).every(step => step.done);
+  const ready = steps.slice(0, 3).every(step => step.done) && !unavailableLabels.length;
   const boardSrc = tab !== 'setup' && run && runUrl ? runUrl : localLayout || layoutUrl;
 
   return <main className="page wide">
@@ -286,11 +301,14 @@ export function ProgramEditor({ programId }: { programId: string }) {
             {models.length === 0 ? <div className="notice small"><Icon name="info" /><span>No trained model yet. <a href={projectHref(orgId, program.dataset_id, 'train')}>Train one</a> first.</span></div>
               : <div className="versions">{models.map(model => <button key={model.id} type="button" className="version"
                 aria-pressed={program.model_job_id === model.id} disabled={!editing}
-                onClick={() => change(current => ({ ...current, model_job_id: model.id }))}>
+                onClick={() => selectModel(model)}>
                 <Icon name="cpu" />
                 <span><b>{versionName(model, models)}</b><small>{model.finished_at ? timeAgo(model.finished_at) : ''}</small></span>
                 <span className="score">{percent(model.evaluation?.['metrics/mAP50-95(B)'])}</span>
               </button>)}</div>}
+            {unavailableLabels.length > 0 && <div className="notice small">
+              Update the expected counts for classes this model cannot detect: {unavailableLabels.join(', ')}.
+            </div>}
           </section>
 
           <section className="card side-card">

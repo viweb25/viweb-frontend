@@ -34,14 +34,14 @@ function cleanName(value: string) {
 }
 
 /** Why training cannot start yet, or '' when the project is ready. */
-export function trainingBlocker(photos: Photo[], labels: string[], labelCounts: Record<string, number>) {
+function trainingBlocker(photos: Photo[], trainingPhotos: Photo[], labels: string[], labelCounts: Record<string, number>) {
   const reviewed = photos.filter(photo => photo.reviewed).length;
   const left = photos.length - reviewed;
-  if (photos.length < MIN_PHOTOS_TO_TRAIN) return `Add at least ${MIN_PHOTOS_TO_TRAIN} photos (you have ${photos.length}).`;
+  if (trainingPhotos.length < MIN_PHOTOS_TO_TRAIN) return `Add at least ${MIN_PHOTOS_TO_TRAIN} photos for training (you have ${trainingPhotos.length}).`;
   if (left > 0) return `Label the remaining ${left} ${left === 1 ? 'photo' : 'photos'}.`;
-  if (!photos.some(photo => photo.boxes.length)) return 'Draw boxes around the objects to find.';
+  if (!trainingPhotos.some(photo => photo.boxes.length)) return 'Draw boxes around the objects to find in the training photos.';
   const thin = labels.filter(label => (labelCounts[label] ?? 0) < MIN_PHOTOS_PER_CLASS);
-  if (thin.length) return `Each class needs boxes in at least ${MIN_PHOTOS_PER_CLASS} photos. Check: ${thin.join(', ')}.`;
+  if (thin.length) return `Each class needs boxes in at least ${MIN_PHOTOS_PER_CLASS} training photos. Check: ${thin.join(', ')}.`;
   return '';
 }
 
@@ -49,12 +49,12 @@ export function trainingBlocker(photos: Photo[], labels: string[], labelCounts: 
 export const ONE_SHOT_MAX_PHOTOS = 20;
 
 /** Why one-photo training cannot start yet, or '' when it can. */
-export function oneShotBlocker(photos: Photo[], labels: string[], labelCounts: Record<string, number>) {
-  if (!photos.length) return 'Add a photo of the part.';
-  if (photos.length > ONE_SHOT_MAX_PHOTOS) return `One-photo training uses up to ${ONE_SHOT_MAX_PHOTOS} photos. Use standard training.`;
+function oneShotBlocker(photos: Photo[], trainingPhotos: Photo[], labels: string[], labelCounts: Record<string, number>) {
+  if (!trainingPhotos.length) return 'Add a training photo of the part.';
+  if (trainingPhotos.length > ONE_SHOT_MAX_PHOTOS) return `One-photo training uses up to ${ONE_SHOT_MAX_PHOTOS} training photos. Use standard training.`;
   const left = photos.filter(photo => !photo.reviewed).length;
   if (left > 0) return `Label the remaining ${left} ${left === 1 ? 'photo' : 'photos'}.`;
-  if (!photos.some(photo => photo.boxes.length)) return 'Draw a box around every part you want to find.';
+  if (!trainingPhotos.some(photo => photo.boxes.length)) return 'Draw a box around every part you want to find in the training photos.';
   const missing = labels.filter(label => !labelCounts[label]);
   if (missing.length) return `Draw at least one box for: ${missing.join(', ')}.`;
   return '';
@@ -175,8 +175,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
       const boxes = photo.boxes
         .filter(box => renamed.has(box.label ?? ''))
         .map(box => ({ ...box, label: renamed.get(box.label ?? '')! }));
-      const lostAll = photo.boxes.length > 0 && boxes.length === 0;
-      return { ...photo, boxes, reviewed: photo.reviewed && !lostAll };
+      return { ...photo, boxes, reviewed: photo.reviewed && boxes.length === photo.boxes.length };
     }));
     return '';
   }, [setPhotos]);
@@ -235,10 +234,17 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
   const labelCounts = useMemo(() => Object.fromEntries(labels.map(label => [
     label, photos.filter(photo => photo.boxes.some(box => (box.label || name) === label)).length,
   ])), [labels, photos, name]);
+  const trainingPhotos = useMemo(() => photos.filter(photo => !photo.holdout), [photos]);
+  const trainingLabelCounts = useMemo(() => Object.fromEntries(labels.map(label => [
+    label, trainingPhotos.filter(photo => photo.boxes.some(box => (box.label || name) === label)).length,
+  ])), [labels, trainingPhotos, name]);
+  const holdoutCount = photos.length - trainingPhotos.length;
+  const holdoutBlocker = holdoutCount > 0 && !photos.some(photo => photo.holdout && photo.boxes.length)
+    ? 'Label at least one object in the reserved test photos.' : '';
 
   const reviewed = photos.filter(photo => photo.reviewed).length;
-  const blockedReason = trainingBlocker(photos, labels, labelCounts);
-  const oneShotBlockedReason = oneShotBlocker(photos, labels, labelCounts);
+  const blockedReason = trainingBlocker(photos, trainingPhotos, labels, trainingLabelCounts) || holdoutBlocker;
+  const oneShotBlockedReason = oneShotBlocker(photos, trainingPhotos, labels, trainingLabelCounts) || holdoutBlocker;
   /** '' when at least one training mode can start. */
   const anyBlockedReason = blockedReason && oneShotBlockedReason;
   const kindOf = useCallback((label: string): ClassKind => classInfo[label]?.kind ?? 'object', [classInfo]);
@@ -324,6 +330,7 @@ export function useProject(orgId: string, datasetId: string, canEdit: boolean) {
     captureContext, setCaptureField,
     classes, labels, labelCounts, addClass, applyClasses, classInfo, kindOf, passFail,
     photos, setPhotos, updatePhoto, addFiles, reviewed, revision,
+    trainingPhotos, trainingLabelCounts, holdoutCount,
     dirty, saving, saveMessage, saveError, save, blockedReason, oneShotBlockedReason, anyBlockedReason, canEdit,
   };
 }

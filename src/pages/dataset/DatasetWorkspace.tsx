@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 
 import { Icon } from '../../ui/Icon';
 import { Modal, colorFor, projectHref } from '../../ui/common';
-import { MAX_PHOTOS, MIN_PHOTOS_TO_TRAIN, type Photo, type Project } from '../project/useProject';
+import { MAX_PHOTOS, type Photo, type Project } from '../project/useProject';
 import { CaptureDetailsSummary } from './CaptureDetails';
 import { GridView, ListView } from './DatasetViews';
 import { TABS, datasetStats, matches, photoState, plural, type DatasetStats, type Filter, type Tab } from './model';
@@ -213,15 +213,14 @@ export function DatasetWorkspace({ project, orgId, datasetId }: { project: Proje
 
   /* ---------- Render ---------- */
 
-  const filtered = filter.tab !== 'all' || !!filter.label || !!filter.query.trim();
+  const filtered = filter.tab !== 'all' || !!filter.label || !!filter.query.trim() || !!filter.holdout;
 
   return <main className="page dw-page">
     <header className="page-head">
       <div>
         <span className="eyebrow"><Icon name="camera" /> Step 2 of 6</span>
         <h1 style={{ marginTop: '.3rem' }}>Dataset</h1>
-        <p>Add photos, check their labels and keep the dataset clean.{stats.total < MIN_PHOTOS_TO_TRAIN &&
-          ` Add at least ${MIN_PHOTOS_TO_TRAIN} photos to train.`}</p>
+        <p>Add photos and review their labels. Reserve photos from a different capture session for testing.</p>
       </div>
       {photos.length > 0 && <a className="btn" href={projectHref(orgId, datasetId, 'label')}>
         Next: Label photos <Icon name="arrow" />
@@ -260,6 +259,10 @@ export function DatasetWorkspace({ project, orgId, datasetId }: { project: Proje
           })}
         </div>
         <div className="dw-filters">
+          <button type="button" className="btn ghost small" aria-pressed={!!filter.holdout}
+            onClick={() => setFilter(current => ({ ...current, holdout: !current.holdout }))}>
+            Reserved for test ({project.holdoutCount})
+          </button>
           <label className="dw-search">
             <Icon name="inspect" />
             <span className="sr-only">Search file names</span>
@@ -292,6 +295,10 @@ export function DatasetWorkspace({ project, orgId, datasetId }: { project: Proje
         </label>}
         {!canEdit && <span className="muted small">{plural(visible.length, 'photo', 'photos')}</span>}
         {chosen.length > 0 && canEdit && <>
+          {chosen.some(photo => !photo.holdout) && <button type="button" className="btn ghost small" onClick={() => apply(
+            chosen.map(photo => photo.id), photo => ({ ...photo, holdout: true }), 'Selected photos reserved for testing.')}>Reserve for testing</button>}
+          {chosen.some(photo => photo.holdout) && <button type="button" className="btn ghost small" onClick={() => apply(
+            chosen.map(photo => photo.id), photo => ({ ...photo, holdout: false }), 'Selected photos returned to the automatic split.')}>Use automatic split</button>}
           <button type="button" className="btn ghost small" onClick={() => apply(chosen.map(photo => photo.id),
             photo => ({ ...photo, reviewed: true }), `Marked ${plural(chosen.length, 'photo', 'photos')} as reviewed.`)}>
             <Icon name="check" /> Mark reviewed</button>

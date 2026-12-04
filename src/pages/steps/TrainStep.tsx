@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  ENGINE_NAMES, cancelTrainingJob, checkpointUrl, jobEngine, loadTrainingJob, startTrainingJob, type DetectionEngine, type TrainingJob, type TrainingOptions,
+  ENGINE_NAMES, EVALUATION_SOURCE, cancelTrainingJob, checkpointUrl, jobEngine, loadTrainingJob, startTrainingJob, type DetectionEngine, type TrainingJob, type TrainingOptions,
 } from '../../services/api/trainingDatasets';
 import { Icon, type IconName } from '../../ui/Icon';
 import {
@@ -81,7 +81,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
 }) {
   // Few photos: default to one-photo training, which needs no minimum photo count.
   const [mode, setMode] = useState<TrainingMode>(() =>
-    previousOptions?.one_shot || project.photos.length < MIN_PHOTOS_TO_TRAIN ? 'one_shot' : 'standard');
+    previousOptions?.one_shot || project.trainingPhotos.length < MIN_PHOTOS_TO_TRAIN ? 'one_shot' : 'standard');
   const [oneShot, setOneShot] = useState(() => previousOptions?.one_shot ?? ONE_SHOT_DEFAULTS);
   const [preset, setPreset] = useState<Preset>(() => mode === 'one_shot' ? 'fast' : 'balanced');
   const [options, setOptions] = useState<TrainingOptions>(() => optionsFor(preset, previousOptions ? previousOptions.engine ?? 'yolo' : 'rtdetr'));
@@ -92,6 +92,8 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
   const customized = isCustomized(options, preset);
   const engine = options.engine ?? 'yolo';
   const blocked = mode === 'one_shot' ? project.oneShotBlockedReason : project.blockedReason;
+  const automaticTest = mode === 'standard' && project.holdoutCount === 0;
+  const runOptions = automaticTest ? options : { ...options, test_percent: 0 };
 
   function set<K extends keyof TrainingOptions>(key: K, value: TrainingOptions[K]) {
     setOptions(current => ({ ...current, [key]: value }));
@@ -114,14 +116,14 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
 
   async function start() {
     if (starting || blocked || !project.canEdit) return;
-    const problem = optionsProblem(options) || (mode === 'one_shot' ? oneShotProblem(oneShot) : '');
+    const problem = optionsProblem(runOptions) || (mode === 'one_shot' ? oneShotProblem(oneShot) : '');
     setError(problem);
     if (problem) return;
     setStarting(true);
     try {
       const revision = project.dirty || !project.revision ? await project.save() : project.revision;
       const job = await startTrainingJob(orgId, datasetId, revision, {
-        ...options,
+        ...runOptions,
         preset: customized ? 'custom' : preset,
         one_shot: mode === 'one_shot' ? oneShot : null,
       });
@@ -134,8 +136,8 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
     }
   }
 
-  const validSplit = Number.isFinite(options.validation_percent) && Number.isFinite(options.test_percent)
-    && options.validation_percent + options.test_percent <= 50;
+  const validSplit = Number.isFinite(runOptions.validation_percent) && Number.isFinite(runOptions.test_percent)
+    && runOptions.validation_percent + runOptions.test_percent <= 50;
   return <>
     <header className="page-head">
       <div><h1>Configure training</h1><p>Choose how the model learns and which photos to save for checking it.</p></div>
@@ -168,11 +170,11 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
         }} /></section>
         {mode === 'one_shot' && <OneShotPanel value={oneShot} onChange={setOneShot} />}
         <section className="card workspace-panel"><SpeedPicker preset={preset} engine={engine} onChoose={choose} /></section>
-        <RunSettings options={options} set={set} />
+        <RunSettings options={runOptions} set={set} oneShot={mode === 'one_shot'} automaticTest={automaticTest} />
         {engine === 'yolo' && <button type="button" className="btn ghost" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>
           <Icon name="sliders" /> {advanced ? 'Hide expert settings' : 'Show expert settings'} <Icon name={advanced ? 'chevronDown' : 'chevron'} />
         </button>}
-        {engine === 'yolo' && advanced && <AdvancedSettings options={options} set={set} labels={project.labels} customized={customized}
+        {engine === 'yolo' && advanced && <AdvancedSettings options={runOptions} set={set} labels={project.labels} customized={customized} oneShot={mode === 'one_shot'}
           onReset={() => choose(preset)} />}
       </fieldset>
       <aside className="stack">
@@ -183,10 +185,11 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
             <div><dt>Architecture</dt><dd>{ENGINE_NAMES[engine]}</dd></div>
             <div><dt>Reviewed photos</dt><dd>{project.reviewed} of {project.photos.length}</dd></div>
             <div><dt>Labels</dt><dd>{project.labels.length}</dd></div>
+            {project.holdoutCount > 0 && <div><dt>Reserved test photos</dt><dd>{project.holdoutCount}</dd></div>}
             {mode === 'one_shot' ? <div><dt>Generated samples</dt>
               <dd>{oneShot.samples} to learn · {oneShot.validation_samples} to check</dd></div>
-              : validSplit && <div><dt>Train / validate / test</dt>
-              <dd>{100 - options.validation_percent - options.test_percent}% / {options.validation_percent}% / {options.test_percent}%</dd></div>}
+              : validSplit && <div><dt>{automaticTest ? 'Train / validate / test' : 'Train / validate (remaining photos)'}</dt>
+              <dd>{100 - runOptions.validation_percent - runOptions.test_percent}% / {runOptions.validation_percent}%{automaticTest && ` / ${runOptions.test_percent}%`}</dd></div>}
           </dl>
           {blocked && <div className="notice"><Icon name="info" /> {blocked}</div>}
           {error && <ErrorBox message={error} />}
@@ -197,7 +200,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
         </section>
         <ReadyChecklist project={project} orgId={orgId} datasetId={datasetId} oneShot={mode === 'one_shot'} />
         {mode === 'standard' && <PhotoReadiness project={project} fixHref={projectHref(orgId, datasetId,
-          project.photos.length < MIN_PHOTOS_TO_TRAIN ? 'upload' : !project.labels.length ? 'detect' : 'label')} />}
+          project.trainingPhotos.length < MIN_PHOTOS_TO_TRAIN ? 'upload' : !project.labels.length ? 'detect' : 'label')} />}
       </aside>
     </div>
   </>;
@@ -222,7 +225,8 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
   const phase = done ? 3 : job.progress?.phase === 'checking' ? 2 : job.progress?.phase === 'learning' ? 1 : 0;
   const { epoch = 0, epochs, eta_seconds: eta } = job.progress ?? {};
   const pct = done ? 100 : phase === 2 ? 97 : epoch && epochs ? Math.min(95, Math.round(5 + 90 * epoch / epochs)) : job.status === 'running' ? 3 : 0;
-  const score = job.evaluation?.['metrics/mAP50-95(B)'] ?? job.progress?.score ?? null;
+  const report = job.dataset_report;
+  const score = job.evaluation?.['metrics/mAP50-95(B)'] ?? (report ? null : job.progress?.score ?? null);
   const precision = job.evaluation?.['metrics/precision(B)'];
   const recall = job.evaluation?.['metrics/recall(B)'];
   const f1 = precision !== undefined && recall !== undefined && precision + recall > 0 ? 2 * precision * recall / (precision + recall) : undefined;
@@ -269,12 +273,10 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
       </div>
     </section>
 
-    {job.engine === 'rtdetr' ? done && job.evaluation?.validation_loss !== undefined && <section className="card quality" aria-label="Validation loss">
-      <header><h2>Validation loss</h2><b>{job.evaluation.validation_loss.toFixed(3)}</b></header>
-      <p>Test detections and pass/fail behavior on fresh station photos.</p>
-    </section> : <section className="card quality" aria-label="Model quality">
-      <header><h2>{done ? 'How good is it?' : 'How good is it so far?'}</h2>
-        {score !== null && <b>{QUALITY[qualityBand(score)]}</b>}</header>
+    <section className="card quality" aria-label="Detection score">
+      <header><h2>{done ? 'Detection score' : 'Validation during training'}</h2>
+        {score !== null && <b>{percent(score, 1)} mAP50–95</b>}</header>
+      {report && <p className="small muted">{EVALUATION_SOURCE[report.evaluation_source]} · Dataset revision {job.dataset_revision}</p>}
       {score === null ? <p className="muted">{active ? 'A score appears soon.' : 'No score is available for this run.'}</p> : <>
         <div className="q-track" role="meter" aria-label="Model quality" aria-valuemin={0} aria-valuemax={100}
           aria-valuenow={Math.round(score * 100)} aria-valuetext={QUALITY[qualityBand(score)]}>
@@ -282,9 +284,9 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
           <i className="q-marker" style={{ left: `${qualityPosition(score)}%` }} />
         </div>
         <div className="q-labels">{QUALITY.map((label, index) => <span key={label} className={index === qualityBand(score) ? 'on' : ''}>{label}</span>)}</div>
-        <p className="muted small">{active ? 'Still improving.' : 'Measured on photos it never studied.'}</p>
       </>}
-    </section>}
+      {report && <p className="small muted">{report.train_images} train · {report.validation_images} validation · {report.test_images} test images</p>}
+    </section>
 
     {error && <ErrorBox message={error} />}
     {confirmStop && <div className="alert" role="alertdialog" aria-label="Confirm stop">
@@ -313,11 +315,9 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
       <dl className="metrics">
         <div className="metric"><dt>Status</dt><dd style={{ fontSize: '1rem', textTransform: 'capitalize' }}>{job.status}</dd></div>
         <div className="metric"><dt>Round</dt><dd>{epoch || '—'}{epochs ? ` / ${epochs}` : ''}</dd></div>
-        {job.engine === 'rtdetr' ? <>
-          {job.evaluation?.validation_loss !== undefined && <div className="metric"><dt>Validation loss</dt><dd>{job.evaluation.validation_loss.toFixed(3)}</dd></div>}
-          {job.evaluation?.test_loss !== undefined && <div className="metric"><dt>Test loss</dt><dd>{job.evaluation.test_loss.toFixed(3)}</dd></div>}
-        </> : <div className="metric"><dt>Overall score</dt><dd>{percent(score, 1)}</dd></div>}
-        {job.engine !== 'rtdetr' && job.evaluation && <>
+        {job.evaluation?.validation_loss !== undefined && <div className="metric"><dt>Validation loss</dt><dd>{job.evaluation.validation_loss.toFixed(3)}</dd></div>}
+        {job.evaluation?.test_loss !== undefined && <div className="metric"><dt>Test loss</dt><dd>{job.evaluation.test_loss.toFixed(3)}</dd></div>}
+        {job.evaluation && <>
           <div className="metric" title="Of the parts it finds, how many are right"><dt>Right when it finds</dt><dd>{percent(precision, 1)}</dd></div>
           <div className="metric" title="Of the parts that are there, how many it finds"><dt>Finds what is there</dt><dd>{percent(recall, 1)}</dd></div>
           {f1 !== undefined && <div className="metric"><dt>Balance</dt><dd>{percent(f1, 1)}</dd></div>}
@@ -353,14 +353,15 @@ function formatEta(seconds: number) {
 /** Four ticks before training. Each one links to the step that fixes it. */
 function ReadyChecklist({ project, orgId, datasetId, oneShot }: { project: Project; orgId: string; datasetId: string; oneShot: boolean }) {
   const minPhotos = oneShot ? 1 : MIN_PHOTOS_TO_TRAIN;
-  const thin = project.labels.filter(label => (project.labelCounts[label] ?? 0) < (oneShot ? 1 : MIN_PHOTOS_PER_CLASS));
+  const thin = project.labels.filter(label => (project.trainingLabelCounts[label] ?? 0) < (oneShot ? 1 : MIN_PHOTOS_PER_CLASS));
+  const trainingCount = project.trainingPhotos.length;
   const items: { icon: IconName; title: string; ok: boolean; hint: string; step: 'upload' | 'detect' | 'label' }[] = [
     { icon: 'tag', title: 'What to find', step: 'detect', ok: project.labels.length > 0,
       hint: project.labels.length ? project.labels.slice(0, 3).join(', ') + (project.labels.length > 3 ? '…' : '') : 'Not set' },
     { icon: 'flag', title: 'Pass / fail', step: 'detect', ok: project.passFail,
       hint: project.passFail ? 'Rule set' : 'Optional' },
-    { icon: 'camera', title: 'Photos', step: 'upload', ok: project.photos.length >= minPhotos,
-      hint: project.photos.length >= minPhotos ? `${project.photos.length} added` : `Add ${minPhotos - project.photos.length} more` },
+    { icon: 'camera', title: 'Training photos', step: 'upload', ok: trainingCount >= minPhotos,
+      hint: trainingCount >= minPhotos ? `${trainingCount} added` : `Add ${minPhotos - trainingCount} more` },
     { icon: 'box', title: 'Marked', step: thin.length ? 'upload' : 'label',
       ok: project.photos.length > 0 && project.reviewed === project.photos.length && !thin.length,
       hint: thin.length ? (oneShot ? `Mark ${thin[0]}` : `More photos of ${thin[0]}`) : `${project.reviewed}/${project.photos.length} photos` },

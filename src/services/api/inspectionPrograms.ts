@@ -105,8 +105,10 @@ export function listPrograms(orgId: string, signal?: AbortSignal) {
   return get<ProgramSummary[]>(programs(orgId), signal);
 }
 
-export function createProgram(orgId: string, name: string, datasetId: string) {
-  return request<InspectionProgram>(programs(orgId), json('POST', { name, dataset_id: datasetId }));
+export function createProgram(orgId: string, name: string, datasetId: string, modelJobId?: string) {
+  return request<InspectionProgram>(programs(orgId), json('POST', {
+    name, dataset_id: datasetId, model_job_id: modelJobId,
+  }));
 }
 
 export function openProgram(orgId: string, programId: string, signal?: AbortSignal) {

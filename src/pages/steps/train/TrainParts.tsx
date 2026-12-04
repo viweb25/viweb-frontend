@@ -20,15 +20,16 @@ function Tile({ icon, value, label, state, hint }: { icon: IconName; value: stri
 /** Part 1: are the photos ready? Four tiles plus one bar per thing to find. */
 export function PhotoReadiness({ project, fixHref }: { project: Project; fixHref: string }) {
   const total = project.photos.length;
+  const trainingTotal = project.trainingPhotos.length;
   const labeled = project.reviewed;
-  const empty = project.photos.filter(photo => photo.reviewed && !photo.boxes.length).length;
-  const boxes = project.photos.reduce((sum, photo) => sum + photo.boxes.length, 0);
-  const thin = project.labels.filter(label => (project.labelCounts[label] ?? 0) < MIN_PHOTOS_PER_CLASS);
+  const empty = project.trainingPhotos.filter(photo => photo.reviewed && !photo.boxes.length).length;
+  const boxes = project.trainingPhotos.reduce((sum, photo) => sum + photo.boxes.length, 0);
+  const thin = project.labels.filter(label => (project.trainingLabelCounts[label] ?? 0) < MIN_PHOTOS_PER_CLASS);
 
   return <section className="train-part">
     <h2>Your photos</h2>
     <div className="stat-tiles">
-      <Tile icon="image" value={String(total)} label="Photos" state={total >= 4 ? 'ok' : 'bad'} hint={total < 4 ? 'Need 4+' : undefined} />
+      <Tile icon="image" value={String(trainingTotal)} label="Training photos" state={trainingTotal >= 4 ? 'ok' : 'bad'} hint={trainingTotal < 4 ? 'Need 4+' : undefined} />
       <Tile icon="tag" value={`${labeled}/${total}`} label="Labeled" state={labeled === total && total ? 'ok' : 'bad'}
         hint={labeled < total ? `${total - labeled} to go` : undefined} />
       <Tile icon="box" value={String(boxes)} label="Boxes drawn" state={boxes ? 'ok' : 'bad'} />
@@ -36,7 +37,7 @@ export function PhotoReadiness({ project, fixHref }: { project: Project; fixHref
     </div>
     <div className="class-bars">
       {project.labels.map(label => {
-        const count = project.labelCounts[label] ?? 0;
+        const count = project.trainingLabelCounts[label] ?? 0;
         const state: TileState = count < MIN_PHOTOS_PER_CLASS ? 'bad' : count < GOOD_PHOTOS_PER_CLASS ? 'warn' : 'ok';
         return <div key={label} className={`class-bar ${state}`}>
           <span className="swatch" style={{ background: colorFor(project.labels, label) }} />

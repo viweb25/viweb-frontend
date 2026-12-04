@@ -115,7 +115,7 @@ export function LabelStep({ project, orgId, datasetId, models }: {
 
   function addBox(box: Box) {
     if (!photo) return;
-    project.updatePhoto(photo.id, current => ({ ...current, boxes: [...current.boxes, box] }));
+    project.updatePhoto(photo.id, current => ({ ...current, boxes: [...current.boxes, box], reviewed: false }));
     setSelectedBox(photo.boxes.length);
     setLastAdded(box.label ?? '');
     setStage('more');
@@ -125,17 +125,19 @@ export function LabelStep({ project, orgId, datasetId, models }: {
     if (!photo) return;
     project.updatePhoto(photo.id, current => {
       const boxes = current.boxes.filter((_, item) => item !== position);
-      return { ...current, boxes, reviewed: current.reviewed && boxes.length > 0 };
+      return { ...current, boxes, reviewed: false };
     });
     setSelectedBox(null);
     if (photo.boxes.length <= 1) setStage('ask');
+    else if (stage === 'done') setStage('more');
   }
 
   function relabel(position: number, label: string) {
     if (!photo) return;
     project.updatePhoto(photo.id, current => ({
-      ...current, boxes: current.boxes.map((box, item) => item === position ? { ...box, label } : box),
+      ...current, reviewed: false, boxes: current.boxes.map((box, item) => item === position ? { ...box, label } : box),
     }));
+    if (stage === 'done') setStage('more');
   }
 
   /** Mark the photo done. A photo with no boxes must be marked empty on purpose (nothingHere). */
@@ -181,7 +183,7 @@ export function LabelStep({ project, orgId, datasetId, models }: {
   }
 
   async function suggest() {
-    if (!photo || !newestModel || suggesting) return;
+    if (!photo || photo.holdout || !newestModel || suggesting) return;
     setSuggesting(true);
     setMessage('');
     try {
@@ -195,7 +197,9 @@ export function LabelStep({ project, orgId, datasetId, models }: {
         setMessage('The model found nothing here. Answer the question above yourself.');
         return;
       }
-      project.updatePhoto(photo.id, current => ({ ...current, boxes: [...current.boxes, ...boxes] }));
+      project.updatePhoto(photo.id, current => current.holdout ? current : {
+        ...current, boxes: [...current.boxes, ...boxes], reviewed: false,
+      });
       setLastAdded(boxes.length === 1 ? boxes[0].label : `${boxes.length} suggested boxes`);
       setStage('more');
       setMessage('Suggested boxes added. Check each one: delete wrong boxes on the right, then finish the photo.');
@@ -306,6 +310,7 @@ export function LabelStep({ project, orgId, datasetId, models }: {
         {canEdit && <section className={`card guide stage-${stage}`} aria-live="polite" aria-label="What to do with this photo">
           <div className="guide-head">
             <span className="guide-num">Photo {index + 1} of {photos.length}</span>
+            {photo.holdout && <span className="chip plain">Reserved test · label by hand</span>}
             {stage !== 'done' && labels.length > 0 && <GuideSteps stage={stage} />}
           </div>
 
@@ -369,7 +374,7 @@ export function LabelStep({ project, orgId, datasetId, models }: {
             selected={selectedBox} onSelect={setSelectedBox} onAdd={addBox} />
           {canEdit && <div className="row">
             <button type="button" className="btn ghost small" disabled={!photo.boxes.length} onClick={undo}><Icon name="undo" /> Undo last box</button>
-            {newestModel && stage !== 'done' && <button type="button" className="btn ghost small" disabled={suggesting} onClick={() => void suggest()}
+            {newestModel && !photo.holdout && stage !== 'done' && <button type="button" className="btn ghost small" disabled={suggesting} onClick={() => void suggest()}
               title="Your latest trained model draws boxes; you check them">
               <Icon name="sparkle" /> {suggesting ? 'Finding…' : 'Let the model suggest boxes'}
             </button>}

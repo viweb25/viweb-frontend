@@ -199,6 +199,91 @@ test('a new project can use simple label names and adjust training settings', as
 });
 
 
+test('operators can reserve, review, and queue a separate test set', async ({ page, baseURL }) => {
+  await signIn(page, outsider);
+  const orgId = outsider.workspaceId;
+  const id = randomUUID();
+  const dataset = `/api/v1/organisations/${orgId}/training-datasets/${id}`;
+  const origin = { Origin: baseURL! };
+  const colors = await page.evaluate(() => ['red', 'blue'].map(color => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  }));
+  const photos = [];
+  for (const [index, color] of colors.entries()) {
+    const image = Buffer.from(color, 'base64');
+    const photoId = randomUUID();
+    const digest = createHash('sha256').update(image).digest('hex');
+    const response = await page.request.put(`${dataset}/uploads/${photoId}/${digest}`, {
+      headers: { ...origin, 'Content-Type': 'image/jpeg' }, data: image,
+    });
+    expect(response.status()).toBe(204);
+    photos.push({
+      id: photoId, digest, media_type: 'image/jpeg', filename: index ? 'test.jpg' : 'training.jpg',
+      reviewed: index === 0, boxes: [{ start: { x: .2, y: .2 }, end: { x: .8, y: .8 }, label: 'Bolt' }],
+    });
+  }
+  const response = await page.request.put(dataset, { headers: origin, data: {
+    revision: 0, part_name: 'Reserved test example', classes: ['Bolt'], inspection_note: '', photos,
+  } });
+  expect(response.ok()).toBeTruthy();
+  const project = `/projects/${orgId}/${id}`;
+  await page.goto(`${project}/upload`);
+  await page.getByRole('checkbox', { name: 'Select test.jpg' }).check();
+  await page.getByRole('button', { name: 'Reserve for testing' }).click();
+  await expect(page.getByRole('button', { name: 'Reserved for test (1)' })).toBeVisible();
+  await expect.poll(async () => (await (await page.request.get(dataset)).json()).photos[1].holdout).toBe(true);
+
+  const { id: _id, photos: savedPhotos, ...saved } = await (await page.request.get(dataset)).json();
+  const legacySave = await page.request.put(dataset, { headers: origin, data: {
+    ...saved, photos: savedPhotos.map(({ holdout: _holdout, ...photo }: { holdout?: boolean }) => photo),
+  } });
+  expect(legacySave.ok()).toBeTruthy();
+  expect((await (await page.request.get(dataset)).json()).photos[1].holdout).toBe(true);
+
+  await page.goto(`${project}/label?photo=${photos[1].id}`);
+  await expect(page.getByText('Reserved test · label by hand')).toBeVisible();
+  await page.getByRole('button', { name: 'No, this photo is done. Next photo' }).click();
+  await expect.poll(async () => (await (await page.request.get(dataset)).json()).photos[1].reviewed).toBe(true);
+  await page.goto(`${project}/train`);
+  await expect(page.getByText('Reserved test photos', { exact: true })).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: 'Test photos (%)' })).toHaveCount(0);
+  const started = page.waitForResponse(result => result.url().endsWith(`${dataset}/jobs`) && result.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Start training' }).click();
+  const job = await started;
+  expect(job.status()).toBe(202);
+  expect(job.request().postDataJSON().options.test_percent).toBe(0);
+});
+
+
+test('a selected model opens an inspection draft with its versioned classes', async ({ page, baseURL }) => {
+  await signIn(page, owner);
+  const prefix = `/api/v1/organisations/${owner.workspaceId}/inspection-programs`;
+  const { dataset_id: datasetId } = await (await page.request.get(`${prefix}/${program.id}`)).json();
+  await page.goto(`/projects/${owner.workspaceId}/${datasetId}/use?model=${program.modelJobId}`);
+  await expect(page.getByRole('cell', { name: 'Reserved test photos (6)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create inspection program' }).click();
+  await expect(page).toHaveURL(/\/programs\/[a-z0-9-]+$/);
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  const response = await (await page.request.get(`${prefix}/${id}`)).json();
+  expect(response.model_job_id).toBe(program.modelJobId);
+  expect(response.published_revision).toBeNull();
+  expect(response.classes).toEqual(['Straight label']);
+
+  const invalid = await page.request.put(`${prefix}/${id}`, {
+    headers: { Origin: baseURL! }, data: {
+      name: response.name, model_job_id: response.model_job_id, revision: response.revision,
+      zones: [{ id: randomUUID(), name: 'Board', x1: 0, y1: 0, x2: 1, y2: 1, expected: { 'New label': 1 } }],
+    },
+  });
+  expect(invalid.status()).toBe(422);
+});
+
+
 test('clean and legacy links lead to the right screens', async ({ page }) => {
   await page.goto(`/#/programs/${program.id}`);
   await expect(page).toHaveURL(new RegExp(`/login\\?next=`));
