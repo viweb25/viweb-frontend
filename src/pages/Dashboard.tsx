@@ -5,6 +5,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import {
   deleteTrainingDataset, listTrainingDatasets, saveTrainingDataset, type ProjectSummary,
 } from '../services/api/trainingDatasets';
+import { STEP_INFO } from '../ui/labels';
 import { LABEL_EXAMPLE } from '../ui/inspectionExample';
 import { EmptyState } from '../ui/EmptyState';
 import { PageHeader } from '../ui/PageHeader';
@@ -14,16 +15,8 @@ import {
   ErrorBox, Modal, classColor, errorText, projectHref, timeAgo, useToast, type Step,
 } from '../ui/common';
 
-type Status = { label: string; step: Step; tone: 'plain' | 'live' | 'dark' | 'soft' };
-
-function projectStatus(project: ProjectSummary): Status {
-  if (project.latest_status === 'queued' || project.latest_status === 'running') return { label: 'Training now', step: 'train', tone: 'live' };
-  if (!project.classes.length) return { label: 'Name what to find', step: 'detect', tone: 'plain' };
-  if (!project.photo_count) return { label: 'Add photos', step: 'upload', tone: 'soft' };
-  if (project.labeled_count < project.photo_count || project.labeled_count < 4) return { label: 'Marking', step: 'label', tone: 'soft' };
-  if (!project.model_count) return { label: 'Ready to train', step: 'train', tone: 'soft' };
-  return { label: 'Model ready', step: 'test', tone: 'dark' };
-}
+import { useSession } from '../context/SessionContext';
+import { isReferenceProject, progressKey, projectStatus } from './project/progress';
 
 const NEXT: Record<Step, string> = {
   upload: 'Add photos', detect: 'Say what to find', label: 'Mark photos', train: 'Train model', test: 'Test model', use: 'Use model',
@@ -74,11 +67,15 @@ export function Dashboard() {
     training: projects?.filter(project => projectStatus(project).tone === 'live').length ?? 0,
   }), [projects]);
 
-  const current = projects?.find(project => project.latest_status === 'queued' || project.latest_status === 'running') ?? projects?.[0];
+
 
   return <main className="page workspace-page">
     <PageHeader page="projects" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Projects' }]}
-      actions={canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>} />
+      actions={<>
+        <a className="btn ghost" href="/programs"><Icon name="layers" /> Inspection programs</a>
+        <a className="btn ghost" href="/roi"><Icon name="zone" /> ROI Studio</a>
+        <a className="btn ghost" href="/inspect?mode=trained"><Icon name="scan" /> Quick check</a>
+        {canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>}</>} />
 
     {projects && <dl className="project-kpis">
       <div><Icon name="grid" /><dt>Projects</dt><dd>{totals.projects}</dd></div>
@@ -87,21 +84,12 @@ export function Dashboard() {
       <div><Icon name="cpu" /><dt>Training now</dt><dd>{totals.training}</dd></div>
     </dl>}
 
-    {current && <section className="project-resume">
-      <span className="workspace-icon"><Icon name={anyTraining ? 'cpu' : 'layers'} /></span>
-      <div className="spacer"><p className="small muted">{anyTraining ? 'Active training' : 'Last updated project'}</p>
-        <h2>{current.part_name}</h2></div>
-      <a className="btn ghost" href={projectHref(orgId, current.id, projectStatus(current).step)}>
-        {NEXT[projectStatus(current).step]} <Icon name="arrow" />
-      </a>
-    </section>}
-
     <section className="stack">
       <div className="page-head">
-        <h2>Dataset library</h2>
+        <h2>Project library</h2>
         <div className="toolbar">
           <label className="input-icon"><Icon name="zoomIn" /><span className="sr-only">Search projects</span>
-            <input className="input" type="search" placeholder="Search datasets, classes or stations" value={query}
+            <input className="input" type="search" placeholder="Search projects, classes or stations" value={query}
               onChange={event => setQuery(event.target.value)} /></label>
           <div className="seg" role="group" aria-label="Filter projects">
             {([['all', 'All'], ['progress', 'In progress'], ['ready', 'Model ready']] as const).map(([value, label]) =>
@@ -141,12 +129,14 @@ export function Dashboard() {
 }
 
 function ProjectCard({ orgId, project, onDelete }: { orgId: string; project: ProjectSummary; onDelete?: () => void }) {
+  const { user } = useSession();
+  const teaching = isReferenceProject(progressKey(user.id, orgId), project);
   const status = projectStatus(project);
   const labeled = project.photo_count ? Math.round(100 * project.labeled_count / project.photo_count) : 0;
   return <div style={{ position: 'relative' }}>
-    <a className="project" href={projectHref(orgId, project.id, status.step)}>
+    <a className="project" href={teaching ? '/teach/' + encodeURIComponent(project.id) : projectHref(orgId, project.id, status.step)}>
       <div className="project-top">
-        <span className="project-icon"><Icon name="layers" /></span>
+        <span className="project-icon"><Icon name={teaching ? 'camera' : STEP_INFO[status.step].icon} /></span>
         <div style={{ minWidth: 0, flex: 1, paddingRight: onDelete ? '2rem' : 0 }}>
           <h3 title={project.part_name}>{project.part_name}</h3>
           <div className="project-meta">{project.capture_context?.station ? `${project.capture_context.station} · ` : ''}Updated {timeAgo(project.updated_at)}</div>
@@ -165,9 +155,9 @@ function ProjectCard({ orgId, project, onDelete }: { orgId: string; project: Pro
       </div>
       <div className="project-foot">
         <span className={`chip ${status.tone === 'dark' ? 'dark' : status.tone === 'live' ? 'live' : status.tone === 'plain' ? 'plain' : ''}`}>
-          {status.tone === 'live' && <span className="dot" />}{status.label}
+          {status.tone === 'live' && <span className="dot" />}{teaching ? 'Reference photo' : status.label}
         </span>
-        <span className="next">{NEXT[status.step]} <Icon name="arrow" /></span>
+        <span className="next">{teaching ? 'Continue teaching' : NEXT[status.step]} <Icon name="arrow" /></span>
       </div>
     </a>
     {onDelete && <button type="button" className="icon-btn menu-trigger" style={{ position: 'absolute', top: '.8rem', right: '.8rem' }}
@@ -176,6 +166,7 @@ function ProjectCard({ orgId, project, onDelete }: { orgId: string; project: Pro
 }
 
 export function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+  const [multiple, setMultiple] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -197,10 +188,24 @@ export function CreateProject({ orgId, onClose }: { orgId: string; onClose: () =
     }
   }
 
+  if (!multiple) return <Modal key="method" title="How do you want to start?" onClose={onClose}
+    description="Choose the photos you have available." footer={<button type="button" className="btn ghost" onClick={onClose}>Cancel</button>}>
+    <div className="stack">
+      <a className="start-choice" href="/teach">
+        <Icon name="camera" /><span><strong>Start with one good photo</strong>
+          <small>Upload a complete product. Confirm the parts AI suggests, then try a second photo.</small></span><Icon name="arrow" />
+      </a>
+      <button type="button" className="start-choice" onClick={() => setMultiple(true)}>
+        <Icon name="images" /><span><strong>Train with multiple photos</strong>
+          <small>Name the parts, add at least four photos, then mark the parts and train.</small></span><Icon name="arrow" />
+      </button>
+    </div>
+  </Modal>;
+
   return <Modal title="New project" onClose={onClose}
     description="Name your project, upload your photos, then mark what the model should learn to find."
     footer={<>
-      <button type="button" className="btn ghost" onClick={onClose} disabled={busy}>Cancel</button>
+      <button type="button" className="btn ghost" onClick={() => setMultiple(false)} disabled={busy}>Back</button>
       <button type="submit" form="start-training-project" className="btn" disabled={busy || !name.trim()}>
         {busy ? 'Opening project…' : <>Continue to set up <Icon name="arrow" /></>}
       </button>

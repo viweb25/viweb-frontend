@@ -1,3 +1,4 @@
+import { DETECTION_PRODUCT } from '../../ui/labels';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -140,7 +141,11 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
     && runOptions.validation_percent + runOptions.test_percent <= 50;
   return <>
     <header className="page-head">
-      <div><h1>Configure training</h1><p>Choose how the model learns and which photos to save for checking it.</p></div>
+      <div>
+        <span className="eyebrow"><Icon name="inspectLens" /> {DETECTION_PRODUCT}</span>
+        <h1>Configure training</h1>
+        <p>Train a new version of {project.name} using your labeled photos.</p>
+      </div>
       {previousOptions && <button type="button" className="btn ghost" disabled={starting || !project.canEdit} onClick={() => {
         const savedPreset = previousOptions.preset;
         const nextPreset = savedPreset === 'fast' || savedPreset === 'accurate' ? savedPreset : 'balanced';
@@ -153,8 +158,15 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
 
     <div className="workspace-columns train-columns">
       <fieldset className="stack training-controls" disabled={starting || !project.canEdit}>
-        <section className="card workspace-panel">
-          <h2>Detector</h2>
+        <section className="card workspace-panel"><ModePicker mode={mode} onChoose={next => {
+          setMode(next);
+          if (!customized) choose(next === 'one_shot' ? 'fast' : 'balanced');
+        }} /></section>
+        {mode === 'one_shot' && <OneShotPanel value={oneShot} onChange={setOneShot} />}
+        <section className="card workspace-panel"><SpeedPicker preset={preset} engine={engine} onChoose={choose} /></section>
+        <details className="card workspace-panel model-technical">
+          <summary>Technical settings</summary>
+          <p>Changing the detector resets its training settings to the selected preset.</p>
           <div className="presets detector-options" role="radiogroup" aria-label="Detector architecture">
             <label className="preset-option"><input type="radio" name="detector" checked={engine === 'rtdetr'}
               onChange={() => chooseEngine('rtdetr')} /><span className="workspace-icon"><Icon name="cpu" /></span>
@@ -163,13 +175,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
               onChange={() => chooseEngine('yolo')} /><span className="workspace-icon"><Icon name="target" /></span>
               <strong>YOLO 11</strong><small>Ultralytics · classic presets and controls</small></label>
           </div>
-        </section>
-        <section className="card workspace-panel"><ModePicker mode={mode} onChoose={next => {
-          setMode(next);
-          if (!customized) choose(next === 'one_shot' ? 'fast' : 'balanced');
-        }} /></section>
-        {mode === 'one_shot' && <OneShotPanel value={oneShot} onChange={setOneShot} />}
-        <section className="card workspace-panel"><SpeedPicker preset={preset} engine={engine} onChoose={choose} /></section>
+        </details>
         <RunSettings options={runOptions} set={set} oneShot={mode === 'one_shot'} automaticTest={automaticTest} />
         {engine === 'yolo' && <button type="button" className="btn ghost" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>
           <Icon name="sliders" /> {advanced ? 'Hide expert settings' : 'Show expert settings'} <Icon name={advanced ? 'chevronDown' : 'chevron'} />
@@ -182,7 +188,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
           <div className="row"><h2 className="spacer">Run summary</h2>
             <span className="chip plain">{customized ? 'Custom settings' : 'Preset settings'}</span></div>
           <dl className="workspace-list">
-            <div><dt>Architecture</dt><dd>{ENGINE_NAMES[engine]}</dd></div>
+            <div><dt>Model</dt><dd>{project.name}</dd></div>
             <div><dt>Reviewed photos</dt><dd>{project.reviewed} of {project.photos.length}</dd></div>
             <div><dt>Labels</dt><dd>{project.labels.length}</dd></div>
             {project.holdoutCount > 0 && <div><dt>Reserved test photos</dt><dd>{project.holdoutCount}</dd></div>}
@@ -266,6 +272,7 @@ function RunView({ job, project, orgId, datasetId, onChanged, onNewRun }: {
         <div><strong>{job.status === 'failed' || job.status === 'cancelled' ? '—' : `${pct}%`}</strong><small>{done ? 'complete' : 'done'}</small></div>
       </div>
       <div className="progress-copy">
+        <span className="eyebrow"><Icon name="inspectLens" /> {DETECTION_PRODUCT}</span>
         <h1>{headline}</h1>
         {subline && <p>{subline}</p>}
         {job.error && <div className="alert" style={{ marginTop: '1rem' }}><Icon name="alert" />{job.error}</div>}

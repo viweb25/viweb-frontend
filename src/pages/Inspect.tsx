@@ -1,3 +1,4 @@
+import { DETECTION_PRODUCT } from '../ui/labels';
 import { useEffect, useState } from 'react';
 
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -94,6 +95,7 @@ function TrainedModels({ initialProject, initialModel }: { initialProject: strin
     {project && !models && !error && <Loading label="Loading models…" />}
     {project && model && <>
       <div className="row">
+        <span className="eyebrow"><Icon name="inspectLens" /> {DETECTION_PRODUCT}</span>
         <span className="chip plain">{project.part_name}</span>
         <span className="chip">{versionName(model, models!)}</span>
         <span className="spacer" />

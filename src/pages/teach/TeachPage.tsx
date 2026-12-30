@@ -15,7 +15,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { ErrorBox, Loading, classColor, errorText, projectHref, useObjectUrl } from '../../ui/common';
 import { Field, IconText, SectionTitle, StatusPill } from '../../ui/kit';
-import { PAGES, pageGroup, type StatusKey } from '../../ui/labels';
+import { DETECTION_PRODUCT, PAGES, pageGroup, type StatusKey } from '../../ui/labels';
 import { navigate, useLeaveGuard } from '../../ui/navigation';
 import { CameraCapture } from '../ModelTester';
 import { optionsFor } from '../steps/train/AdvancedSettings';
@@ -525,7 +525,7 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
             <Icon name={unnamed.length > 0 ? 'alertCircle' : named.length > 0 ? 'checkCircle' : 'info'} />
             <span>{unnamed.length > 0
               ? `Label or remove the ${unnamed.length} remaining ${unnamed.length === 1 ? 'box' : 'boxes'}.`
-              : named.length > 0 ? 'RT-DETR trains on labeled samples generated from this photo.' : 'Mark and label at least one part.'}</span>
+              : named.length > 0 ? `${DETECTION_PRODUCT} learns from labeled examples generated from this photo.` : 'Mark and label at least one part.'}</span>
           </p>}
         </section>
       </aside>

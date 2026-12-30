@@ -3,8 +3,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useSession } from './context/SessionContext';
 import { useWorkspace } from './context/WorkspaceContext';
+import { progressKey, remember } from './pages/project/progress';
 import { Dashboard } from './pages/Dashboard';
 import { Home } from './pages/Home';
+import { Cameras } from './pages/Cameras';
 import { Inspect } from './pages/Inspect';
 import { ProjectStudio } from './pages/ProjectStudio';
 import { Team } from './pages/Team';
@@ -24,7 +26,19 @@ import { APP_NAME, PAGES, roleLabel } from './ui/labels';
 
 export function App() {
   const route = useRoute();
+  const { user } = useSession();
   const { org, organisations, select } = useWorkspace();
+
+  useEffect(() => {
+    if (!org || (route.page === 'project' && route.org !== org.org_id)) return;
+    const key = progressKey(user.id, org.org_id);
+    if (route.page === 'project' || route.page === 'program' || (route.page === 'operator' && route.program)
+      || ((route.page === 'teach' || route.page === 'roi') && route.dataset)) {
+      remember(key, window.location.pathname);
+      if (route.page === 'teach') remember(key + '.teach.' + route.dataset, 'yes');
+      remember(key + '.seen', 'yes');
+    }
+  }, [route, org, user.id]);
 
   useEffect(() => {
     if (route.page === 'project' && route.org !== org?.org_id && organisations.some(item => item.org_id === route.org)) {
@@ -65,6 +79,7 @@ export function App() {
     {route.page === 'guide' && <GuidePage />}
     {route.page === 'programs' && <ProgramsPage key={org.org_id} />}
     {route.page === 'program' && <ProgramEditor key={`${org.org_id}/${route.id}`} programId={route.id} />}
+    {route.page === 'cameras' && <Cameras key={org.org_id} />}
     {route.page === 'operator' && <OperatorPage key={org.org_id} programId={route.program} />}
     {route.page === 'results' && <ResultsPage key={org.org_id} runId={route.run} />}
     {route.page === 'inspect' && <Inspect key={org.org_id} />}

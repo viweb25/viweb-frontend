@@ -9,6 +9,10 @@
 const paths = {
   /* ---- Brand and navigation ---- */
   logo: 'M5 5h14v14H5z',
+  studioHome: 'M3 10 12 3l9 7v9q0 2-2 2h-4v-8H9v8H5q-2 0-2-2Z',
+  projectFiles: 'M2 7q0-2 2-2h5l3 3h8q2 0 2 2v8q0 2-2 2H4q-2 0-2-2ZM7 13h10M7 16h6',
+  inspectLens: 'M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3M8 21H5q-2 0-2-2v-3M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M10 12l1.5 1.5 2.5-3',
+  report: 'M8 5H5v16h14V5h-3M8 3h8v4H8ZM8 12l1 1 2-2m2 1h3m-8 5 1 1 2-2m2 1h3',
   home: 'M3 10l9-7 9 7v10H3zM9 20v-6h6v6',
   grid: 'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z',
   layers: 'M12 3l9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5',
@@ -175,7 +179,7 @@ export function Logo() {
   return <span className="logo" aria-hidden="true">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4" />
-      <circle cx="12" cy="12" r="3" />
+      <path d="m7 9 5-3 5 3v6l-5 3-5-3Zm0 0 5 3 5-3m-5 3v6" strokeWidth="1.6" />
     </svg>
   </span>;
 }

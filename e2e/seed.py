@@ -43,6 +43,19 @@ async def seed():
                 VALUES (:org, :user, 'owner')
             """), {"org": workspace, "user": user})
 
+        # Separate test users keep the suite within the normal per-account login limit.
+        camera_admin = await session.scalar(text("""
+            INSERT INTO identity.users (email) VALUES ('camera-admin@local.example') RETURNING id
+        """))
+        await session.execute(text("""
+            INSERT INTO identity.password_credentials (user_id, email, password_hash)
+            VALUES (:user, 'camera-admin@local.example', :hash)
+        """), {"user": camera_admin, "hash": password_hash})
+        await session.execute(text("""
+            INSERT INTO identity.memberships (org_id, user_id, role)
+            VALUES (:org, :user, 'admin')
+        """), {"org": org, "user": camera_admin})
+
         await session.execute(text("""
             INSERT INTO training_datasets (id, org_id, part_name, inspection_note, classes)
             VALUES (:dataset, :org, 'Box label reference', '', '["Straight label", "New label"]')

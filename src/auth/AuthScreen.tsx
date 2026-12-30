@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 
 import { ApiRequestError } from '../services/api/client';
 import { signIn, signUp } from '../services/api/auth';
-import { Icon, Logo, type IconName } from '../ui/Icon';
+import { InspectionArt } from '../ui/InspectionArt';
+import { Icon, Logo } from '../ui/Icon';
 import { authHref, navigate } from '../ui/navigation';
 
 type Props = {
@@ -23,13 +24,6 @@ function strength(password: string) {
   if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) score++;
   return password.length < MIN_PASSWORD ? Math.min(score, 1) : score;
 }
-
-const FEATURES: { icon: IconName; title: string; description: string }[] = [
-  { icon: 'layers', title: 'Projects and model training', description: 'Organize photos, label examples, and test model versions.' },
-  { icon: 'camera', title: 'Inspection programs', description: 'Publish checks and run them from a camera or an uploaded photo.' },
-  { icon: 'flag', title: 'Results and review', description: 'Review flagged items, keep a history, and export results.' },
-  { icon: 'team', title: 'Team workspaces', description: 'Invite teammates and assign roles for shared work.' },
-];
 
 export function AuthScreen({ mode, next, status, onSignedIn, onRetry }: Props) {
   const signup = mode === 'signup';
@@ -83,16 +77,10 @@ export function AuthScreen({ mode, next, status, onSignedIn, onRetry }: Props) {
     <aside className="auth-brand">
       <a className="brand" href="/"><Logo /> Vision Studio</a>
       <div className="auth-pitch">
-        <h2>A workspace for visual inspection</h2>
-        <p>Set up checks, run them with your team, and track what happens over time.</p>
+        <InspectionArt scene="run" />
+        <h2>Visual inspection, <span>one part at a time.</span></h2>
+        <p>Teach AI what to look for, check products on the line and review the results with your team.</p>
       </div>
-      <ul className="auth-features">
-        {FEATURES.map(feature => <li key={feature.title}>
-          <span className="workspace-icon"><Icon name={feature.icon} /></span>
-          <div><strong>{feature.title}</strong><p>{feature.description}</p></div>
-        </li>)}
-      </ul>
-      <p className="auth-module-note"><Icon name="target" /> Object detection is the first available inspection tool.</p>
     </aside>
 
     <section className="auth-main">

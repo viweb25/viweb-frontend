@@ -12,6 +12,7 @@ import type { IconName } from './Icon';
 import type { ShellPage, Step } from './common';
 
 export const APP_NAME = 'Vision Studio';
+export const DETECTION_PRODUCT = `${APP_NAME} Detect`;
 
 /* ---------- Pages ---------- */
 
@@ -28,11 +29,11 @@ export type PageInfo = {
 
 export const PAGES: Record<ShellPage, PageInfo> = {
   home: {
-    title: 'Workspace overview', nav: 'Overview', icon: 'home', href: '/',
+    title: 'Workspace overview', nav: 'Home', icon: 'studioHome', href: '/',
     description: 'Your projects, models and latest inspection results at a glance.',
   },
   projects: {
-    title: 'Projects', nav: 'Projects', icon: 'folder', href: '/projects',
+    title: 'Projects', nav: 'Projects', icon: 'projectFiles', href: '/projects',
     description: 'Each project holds the photos, labels and trained models for one thing you want to detect.',
   },
   team: {
@@ -59,16 +60,20 @@ export const PAGES: Record<ShellPage, PageInfo> = {
     title: 'Inspection program', nav: 'Inspection program', icon: 'layers', href: '/programs',
     description: 'Set the zones and expected counts, test a draft and publish it for operators.',
   },
+  cameras: {
+    title: 'Cameras', nav: 'Cameras', href: '/cameras', icon: 'camera',
+    description: 'Connect a factory camera and send snapshots to a published inspection.',
+  },
   operator: {
-    title: 'Run inspection', nav: 'Run inspection', icon: 'camera', href: '/operator',
+    title: 'Run inspection', nav: 'Run inspection', icon: 'inspectLens', href: '/operator',
     description: 'Check parts on the line with a published program, from a photo or the camera.',
   },
   results: {
-    title: 'Results and review', nav: 'Results and review', icon: 'checkCircle', href: '/results',
+    title: 'Results and review', nav: 'Results and review', icon: 'report', href: '/results',
     description: 'Every inspected part with its photo. Check the unsure ones and send mistakes back to retrain.',
   },
   guide: {
-    title: 'Getting started', nav: 'Getting started', icon: 'book', href: '/guide',
+    title: 'Getting started', nav: 'Help', icon: 'book', href: '/guide',
     description: 'A short walk through the whole flow, from first photo to live inspection.',
   },
   module: {
@@ -79,10 +84,8 @@ export const PAGES: Record<ShellPage, PageInfo> = {
 
 /** Sidebar groups, top to bottom. Items are `PAGES` keys. */
 export const NAV_GROUPS: { id: string; label: string; items: ShellPage[] }[] = [
-  { id: 'workspace', label: 'Workspace', items: ['home', 'projects', 'team'] },
-  { id: 'build', label: 'Build AI models', items: ['teach', 'roi', 'inspect'] },
-  { id: 'inspection', label: 'Inspection', items: ['programs', 'operator', 'results'] },
-  { id: 'help', label: 'Help', items: ['guide'] },
+  { id: 'workspace', label: 'Workspace', items: ['home', 'projects', 'cameras', 'operator', 'results'] },
+  { id: 'support', label: 'Support', items: ['team', 'guide'] },
 ];
 
 /** Which group a page belongs to, for breadcrumbs ("Inspection › Results and review"). */

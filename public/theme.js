@@ -4,7 +4,7 @@
   let saved;
   try { saved = localStorage.getItem('vision-studio.theme'); } catch { /* Storage is optional. */ }
 
-  const preference = saved === 'light' || saved === 'dark' ? saved : 'system';
+  const preference = saved === 'system' || saved === 'dark' ? saved : 'light';
   root.dataset.themePreference = preference;
   root.dataset.theme = preference === 'system' ? (dark.matches ? 'dark' : 'light') : preference;
 

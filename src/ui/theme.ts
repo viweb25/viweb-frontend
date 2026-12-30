@@ -9,10 +9,10 @@ export const THEME_KEY = 'vision-studio.theme';
 export function readTheme(): ThemeChoice {
   try {
     const value = localStorage.getItem(THEME_KEY);
-    return value === 'light' || value === 'dark' ? value : 'system';
+    return value === 'system' || value === 'dark' ? value : 'light';
   } catch {
     const preference = document.documentElement.dataset.themePreference;
-    return preference === 'light' || preference === 'dark' ? preference : 'system';
+    return preference === 'system' || preference === 'dark' ? preference : 'light';
   }
 }
 
@@ -32,8 +32,7 @@ export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {
   useEffect(() => { applyTheme(choice); }, [choice]);
   const update = useCallback((next: ThemeChoice) => {
     try {
-      if (next === 'system') localStorage.removeItem(THEME_KEY);
-      else localStorage.setItem(THEME_KEY, next);
+      localStorage.setItem(THEME_KEY, next);
     } catch { /* storage is optional */ }
     setChoice(next);
   }, []);

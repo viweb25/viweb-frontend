@@ -1,7 +1,8 @@
+import { DETECTION_PRODUCT } from '../../ui/labels';
 import { useState } from 'react';
 
 import { createProgram } from '../../services/api/inspectionPrograms';
-import { checkpointUrl, type TrainingJob } from '../../services/api/trainingDatasets';
+import { ENGINE_NAMES, jobEngine, checkpointUrl, type TrainingJob } from '../../services/api/trainingDatasets';
 import { Icon } from '../../ui/Icon';
 import { ErrorBox, Loading, errorText, projectHref, useToast } from '../../ui/common';
 import { navigate } from '../../ui/navigation';
@@ -73,7 +74,7 @@ for box in results[0].boxes:
         <section className="card use-card">
           <span className="p-icon"><Icon name="camera" /></span>
           <h3>Inspect in the browser</h3>
-          <p>Use {versionName(model, models)} in a quick check or set up an inspection program for operators.</p>
+          <p>{project.name} · {versionName(model, models)}</p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             {project.canEdit && <button type="button" className="btn" disabled={creating} onClick={() => void startProgram(model)}>
               {creating ? 'Creating…' : 'Create inspection program'}
@@ -85,7 +86,7 @@ for box in results[0].boxes:
         <section className="card use-card">
           <span className="p-icon"><Icon name="download" /></span>
           <h3>Download the model</h3>
-          <p>{rtdetr ? 'Hugging Face Transformers bundle' : 'Ultralytics weights'} for {versionName(model, models)}.</p>
+          <p>{DETECTION_PRODUCT} · {versionName(model, models)}</p>
           <div className="row">
             <a className="btn" href={checkpointUrl(orgId, datasetId, model.id)}><Icon name="download" /> best.{extension}</a>
             <a className="btn ghost" href={checkpointUrl(orgId, datasetId, model.id, 'last')}>last.{extension}</a>
@@ -104,8 +105,9 @@ for box in results[0].boxes:
           <h3>Model version</h3>
           <VersionList models={models} selected={model.id} onSelect={setSelected} />
         </section>
-        <section className="card side-card">
-          <h3>Run it in Python</h3>
+        <details className="card side-card model-technical">
+          <summary>Technical details and Python example</summary>
+          <p>{ENGINE_NAMES[jobEngine(model)]} · {rtdetr ? 'Hugging Face Transformers bundle' : 'Ultralytics weights'}</p>
           <p className="small muted">Classes: {(model.model_classes ?? project.labels).join(', ')}</p>
           <div className="code-wrap">
             <pre className="code">{snippet}</pre>
@@ -114,7 +116,7 @@ for box in results[0].boxes:
             }}><Icon name="copy" /> Copy</button>
           </div>
           {!rtdetr && <p className="small muted">Export to ONNX with <code>model.export(format="onnx")</code> in Ultralytics.</p>}
-        </section>
+        </details>
       </div>
 
       {models.length > 0 && <section className="card">
