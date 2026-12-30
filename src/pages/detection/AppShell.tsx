@@ -12,11 +12,11 @@ import { initials, type ShellPage } from '../../ui/common';
 import { useStoredFlag } from '../../ui/theme';
 
 /** Extra pages a module section opens (the "programs" section also covers one program's editor). */
-const SECTION_PAGES: Partial<Record<ShellPage, ShellPage[]>> = { programs: ['programs', 'program'] };
+const SECTION_PAGES: Partial<Record<ShellPage, ShellPage[]>> = { projects: ['projects', 'teach', 'roi', 'inspect', 'programs', 'program'] };
 
 /** Pages that are always in the sidebar, whatever modules the API reports. */
 const ALWAYS_SHOWN = new Set<ShellPage>(['home', 'team']);
-const DETECTOR_SECTIONS: ShellPage[] = ['teach', 'roi', 'guide', 'projects', 'programs', 'operator', 'results', 'inspect'];
+const DETECTOR_SECTIONS: ShellPage[] = ['teach', 'roi', 'guide', 'projects', 'programs', 'cameras', 'operator', 'results', 'inspect'];
 
 /** Used until the API answers, and if it cannot be reached. */
 const FALLBACK: ProductModule[] = [{
@@ -68,7 +68,7 @@ function pageItem(page: ShellPage): NavItem {
  * Sidebar groups. Names, icons and order come from `src/ui/labels.ts`; the API decides which
  * module sections are available. Routable pages without a group go under "More".
  */
-function navGroups(modules: ProductModule[]): NavGroup[] {
+function navGroups(modules: ProductModule[], canEdit: boolean): NavGroup[] {
   const available = new Set<ShellPage>();
   for (const module of modules) {
     if (module.status !== 'available') continue;
@@ -80,7 +80,8 @@ function navGroups(modules: ProductModule[]): NavGroup[] {
     label: group.label,
     items: group.items.flatMap(page => {
       if (!ALWAYS_SHOWN.has(page) && !available.has(page)) return [];
-      placed.add(page);
+      for (const child of SECTION_PAGES[page] ?? [page]) placed.add(child);
+      if (page === 'operator' && !canEdit) return [];
       return [pageItem(page)];
     }),
   }));
@@ -161,7 +162,8 @@ export function AppShell({ page, orgId, children }: {
   const [collapsed, setCollapsed] = useStoredFlag(COLLAPSED_KEY);
   const [drawer, setDrawer] = useState(false);
   const navRef = useRef<HTMLElement>(null);
-  const groups = navGroups(modules);
+  const { canEdit } = useWorkspace();
+  const groups = navGroups(modules, canEdit);
 
   // Close the drawer when the page changes.
   useEffect(() => { setDrawer(false); }, [page]);

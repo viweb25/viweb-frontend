@@ -212,7 +212,7 @@ function RunDetail({ orgId, run, onChanged }: { orgId: string; run: InspectionRu
   return <section className="card run-detail" aria-label="Result details">
     <div className="row">
       <DecisionBadge decision={run.decision} large />
-      <span className="spacer"><b>{run.program_name}</b><br /><small className="muted">{run.created_at && new Date(run.created_at).toLocaleString()}</small></span>
+      <span className="spacer"><b>{run.program_name}</b>{run.program_snapshot?.camera_name && <span> · {run.program_snapshot.camera_name}</span>}<br /><small className="muted">{run.created_at && new Date(run.created_at).toLocaleString()}</small></span>
       <a className="icon-btn" href="/results" aria-label="Close"><Icon name="close" /></a>
     </div>
     <BoardOverlay src={runImageUrl(orgId, run.id)} zones={snapshot?.zones.map(({ region, ...zone }) => ({ ...zone, ...region })) ?? []} results={run.zone_results}

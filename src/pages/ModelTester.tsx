@@ -1,3 +1,4 @@
+import { DETECTION_PRODUCT } from '../ui/labels';
 import { useEffect, useRef, useState } from 'react';
 
 import { analyzeImage } from '../services/api/inspection';
@@ -24,7 +25,7 @@ export function VersionList({ models, selected, onSelect }: {
           <strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {versionName(model, models)}{index === 0 && <span className="chip" style={{ marginLeft: '.4rem' }}>Latest</span>}
           </strong>
-          <small>{ENGINE_NAMES[jobEngine(model)]} · {timeAgo(model.finished_at ?? model.created_at)}</small>
+          <small>{DETECTION_PRODUCT} · {timeAgo(model.finished_at ?? model.created_at)}</small>
         </span>
         <span className="score" title={model.dataset_report ? EVALUATION_SOURCE[model.dataset_report.evaluation_source] : 'Detection score'}>{score === undefined ? '' : percent(score, 1)}</span>
       </button>;
@@ -34,16 +35,20 @@ export function VersionList({ models, selected, onSelect }: {
 
 type Source = 'upload' | 'camera';
 
-export function ModelTester({ orgId, datasetId, model, labels, kindOf }: {
+export function ModelTester({ orgId, datasetId, model, labels, kindOf, onTested }: {
   orgId: string;
   datasetId: string;
   model: TrainingJob;
+  onTested?: () => void;
   labels: string[];
   kindOf?: (label: string) => 'good' | 'defect' | 'object';
 }) {
   return <ImageTester labels={labels} kindOf={kindOf} views={model.reference_views}
-    check={(image, confidence, reference, compare) =>
-      previewTrainedModel(orgId, datasetId, model.id, image, confidence, reference, compare)} />;
+    check={async (image, confidence, reference, compare) => {
+      const result = await previewTrainedModel(orgId, datasetId, model.id, image, confidence, reference, compare);
+      onTested?.();
+      return result;
+    }} />;
 }
 
 export function DemoTester() {
@@ -363,7 +368,7 @@ export function ScoreTable({ models }: { models: TrainingJob[] }) {
   const hasLoss = models.some(model => model.evaluation?.validation_loss !== undefined);
   const hasMap = models.some(model => model.evaluation?.['metrics/mAP50-95(B)'] !== undefined);
   return <div className="table-wrap"><table className="data">
-    <thead><tr><th>Version</th><th>Detector</th><th>Dataset revision</th><th>Scored on</th>
+    <thead><tr><th>Version</th><th>Training details</th><th>Dataset revision</th><th>Scored on</th>
       {hasLoss && <><th>Validation loss</th><th>Test loss</th></>}
       {hasMap && <><th>Precision</th><th>Recall</th><th>mAP50</th><th>mAP50–95</th></>}
     </tr></thead>
@@ -374,7 +379,10 @@ export function ScoreTable({ models }: { models: TrainingJob[] }) {
       const imageCount = report && (report.test_images || report.validation_images);
       return <tr key={model.id}>
         <td><strong>{versionName(model, models)}</strong></td>
-        <td>{ENGINE_NAMES[jobEngine(model)]}</td>
+        <td><details className="model-technical">
+          <summary>{DETECTION_PRODUCT}</summary>
+          <span>Detector · {ENGINE_NAMES[jobEngine(model)]}</span>
+        </details></td>
         <td>{model.dataset_revision}</td>
         <td>{report ? `${EVALUATION_SOURCE[report.evaluation_source]} (${imageCount})` : '—'}</td>
         {hasLoss && <><td>{model.evaluation?.validation_loss?.toFixed(3) ?? '—'}</td><td>{model.evaluation?.test_loss?.toFixed(3) ?? '—'}</td></>}

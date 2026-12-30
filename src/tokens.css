@@ -10,8 +10,8 @@
  *              --surface-hover (row / menu / nav hover)
  *   Text       --text (primary), --text-2 (secondary), --text-muted (hints, captions, labels)
  *   Lines      --border (hairlines), --border-strong (inputs, dashed outlines)
- *   Brand      --accent (blue: primary buttons, current item)   --accent-hover  --on-accent
- *              --accent-soft / --accent-soft-2 (tinted backgrounds)   --accent-text (blue text on surfaces)
+ *   Brand      --accent (orange: primary buttons, current item)   --accent-hover  --on-accent
+ *              --accent-soft / --accent-soft-2 (tinted backgrounds)   --accent-text (orange text on surfaces)
  *              --secondary (orange: highlights, brand marks)   --secondary-soft  --secondary-text
  *   Status     --ok / --ok-soft / --ok-softer        pass, done, healthy
  *              --bad / --bad-soft / --bad-softer     fail, error, destructive
@@ -23,29 +23,29 @@
  * ========================================================================== */
 :root {
   /* Surfaces */
-  --page: #f5f7fa;
+  --page: #fffcf9;
   --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --surface-hover: #f1f5f9;
+  --surface-2: #fff8f1;
+  --surface-hover: #fff3e6;
   --sidebar-bg: #ffffff;
 
   /* Text */
-  --text: #0f172a;
-  --text-2: #334155;
-  --text-muted: #5b6b80;
+  --text: #34241d;
+  --text-2: #574134;
+  --text-muted: #795f50;
 
   /* Lines */
-  --border: #e3e8ef;
-  --border-strong: #cdd5e0;
+  --border: #f0e4d9;
+  --border-strong: #dcc9ba;
 
-  /* Primary brand scale: blue */
-  --primary-50: #eff6ff;
-  --primary-100: #dbeafe;
-  --primary-200: #bfdbfe;
-  --primary-300: #93c5fd;
-  --primary-400: #2563eb;
-  --primary-500: #1d4ed8;
-  --primary-700: #1d4ed8;
+  /* Primary brand scale: orange */
+  --primary-50: #fff3e6;
+  --primary-100: #ffe4c8;
+  --primary-200: #ffc794;
+  --primary-300: #ffa05e;
+  --primary-400: #c64b06;
+  --primary-500: #aa3900;
+  --primary-700: #9d3905;
 
   /* Secondary brand scale: orange */
   --secondary-50: #fff7ed;
@@ -85,21 +85,21 @@
   --warn-softer: #fffbeb;
 
   /* Other */
-  --inverse: #0f172a;
-  --inverse-hover: #1e293b;
+  --inverse: #663e2a;
+  --inverse-hover: #512f21;
   --on-inverse: #ffffff;
   --canvas: #111827;
   --on-canvas: #e5e7eb;
-  --overlay: rgb(15 23 42 / 45%);
+  --overlay: rgb(95 52 23 / 45%);
   --focus: var(--primary-400);
 
   /* Shape and depth */
   --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
-  --shadow: 0 1px 2px rgb(15 23 42 / 5%);
-  --shadow-md: 0 1px 3px rgb(15 23 42 / 6%), 0 6px 16px rgb(15 23 42 / 6%);
-  --shadow-lg: 0 12px 32px rgb(15 23 42 / 14%);
+  --radius: 11px;
+  --radius-lg: 18px;
+  --shadow: 0 1px 2px rgb(95 52 23 / 5%);
+  --shadow-md: 0 1px 3px rgb(95 52 23 / 6%), 0 6px 16px rgb(95 52 23 / 6%);
+  --shadow-lg: 0 12px 32px rgb(95 52 23 / 14%);
 
   /* Layout */
   --topbar-h: 56px;

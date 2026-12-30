@@ -1,3 +1,5 @@
+import { useSession } from '../../context/SessionContext';
+import { progressKey, remember } from '../project/progress';
 import { useState } from 'react';
 
 import type { TrainingJob } from '../../services/api/trainingDatasets';
@@ -50,6 +52,7 @@ export function TestStep({ project, orgId, datasetId, models }: {
   datasetId: string;
   models: TrainingJob[] | null;
 }) {
+  const { user } = useSession();
   const [selected, setSelected] = useState('');
   if (!models) return <main className="page"><Loading label="Loading models…" /></main>;
   const model = models.find(item => item.id === selected) ?? models[0];
@@ -71,7 +74,9 @@ export function TestStep({ project, orgId, datasetId, models }: {
         </section>
         <div className="notice small"><Icon name="info" /><span>If it misses objects, add more photos like the ones it struggles with, label them, and train again.</span></div>
       </aside>
-      <ModelTester key={model.id} orgId={orgId} datasetId={datasetId} model={model}
+      <ModelTester onTested={() => {
+        if (model.id === models[0].id) remember(progressKey(user.id, orgId) + '.tested.' + datasetId, String(models.length));
+      }} key={model.id} orgId={orgId} datasetId={datasetId} model={model}
         labels={model.model_classes ?? project.labels} kindOf={project.kindOf} />
     </div>}
     {model && <ImproveCard orgId={orgId} datasetId={datasetId} />}

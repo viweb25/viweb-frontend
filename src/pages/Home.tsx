@@ -1,3 +1,6 @@
+import { InspectionArt } from '../ui/InspectionArt';
+import { useSession } from '../context/SessionContext';
+import { isReferenceProject, nextAction, progressKey, projectStatus, readProgress, remember } from './project/progress';
 import { useEffect, useState } from 'react';
 
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -6,8 +9,8 @@ import { listTrainingDatasets, type ProjectSummary } from '../services/api/train
 import { EmptyState } from '../ui/EmptyState';
 import { Icon, type IconName } from '../ui/Icon';
 import { PageHeader } from '../ui/PageHeader';
-import { Skeleton, SkeletonCards } from '../ui/Skeleton';
-import { ErrorBox, STEPS, errorText, projectHref, timeAgo } from '../ui/common';
+import { Skeleton } from '../ui/Skeleton';
+import { ErrorBox, parseRoute, errorText, projectHref, timeAgo } from '../ui/common';
 import { SectionTitle, StatTile, StatusPill } from '../ui/kit';
 import { PAGES, STATUS, STEP_INFO, type StatusKey, type Tone } from '../ui/labels';
 import { CreateProject } from './Dashboard';
@@ -45,6 +48,13 @@ const METRICS: { label: string; hint: string; icon: IconName; tone: Tone; href: 
 export function Home() {
   const { org, canEdit } = useWorkspace();
   const orgId = org!.org_id;
+  const { user } = useSession();
+  const key = progressKey(user.id, orgId);
+  const [seen, setSeen] = useState(() => !!readProgress(key + '.seen'));
+  function finishWelcome() {
+    remember(key + '.seen', 'yes');
+    setSeen(true);
+  }
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -65,55 +75,96 @@ export function Home() {
     return () => controller.abort();
   }, [orgId, attempt]);
 
+  const training = data?.projects.some(p => projectStatus(p).tone === 'live');
+  useEffect(() => {
+    if (!training) return;
+    const timer = setTimeout(() => setAttempt(n => n + 1), 10000);
+    return () => clearTimeout(timer);
+  }, [training, data]);
+
+  if (error || !data) return <main className="page workspace-page">
+    {error ? <ErrorBox message={error} onRetry={() => setAttempt(n => n + 1)} /> : <Skeleton lines={4} label="Loading your workspace" />}
+  </main>;
+
+  const live = data.programs.filter(program => program.published_revision != null);
+  const pending = data.programs.reduce((count, p) => count + p.pending_reviews, 0);
+  const operator = org!.role === 'operator' && live.length > 0;
+  const create = creating && <CreateProject orgId={orgId} onClose={() => setCreating(false)} />;
+  const action = canEdit ? nextAction(orgId, data.projects, data.programs, key, operator) : null;
+  const last = parseRoute(readProgress(key) ?? '/');
+  const resume = last.page === 'project' && last.org === orgId && data.projects.some(p => p.id === last.dataset)
+    ? projectHref(orgId, last.dataset, last.step) : null;
+
+  if ((!seen || !data.projects.length) && !operator) return <main className="page welcome">
+    <span className="eyebrow"><Icon name="building" /> {org!.name}</span>
+    <h1>Welcome to Vision Studio</h1>
+    <p className="muted">{canEdit ? 'What would you like to do today?' : 'You have read-only access. Browse projects or review saved results.'}</p>
+    <div className="welcome-options">
+      {canEdit && <button className="welcome-choice primary" type="button" onClick={() => setCreating(true)}>
+        <InspectionArt scene="scan" />
+        <strong>Teach AI to inspect my product</strong>
+        <small>Start with a good photo or a set of training images.</small>
+        <span className="btn">Get started <Icon name="arrow" /></span>
+      </button>}
+      {canEdit && live.length > 0 && <a className="welcome-choice" href="/operator" onClick={finishWelcome}>
+        <InspectionArt scene="run" />
+        <strong>Run an existing inspection</strong><small>Check a product with a published setup.</small>
+        <span className="btn ghost">Run inspection <Icon name="arrow" /></span>
+      </a>}
+      {canEdit && <a className="welcome-choice" href="/inspect" onClick={finishWelcome}>
+        <InspectionArt scene="sample" />
+        <strong>Try a sample photo</strong><small>See how AI finds common objects. No uploads required.</small>
+        <span className="btn ghost">Try demo <Icon name="arrow" /></span>
+      </a>}
+      {!canEdit && <a className="welcome-choice" href="/results">
+        <InspectionArt scene="results" /><strong>View inspection results</strong>
+        <small>Explore previous checks and see which items need attention.</small>
+        <span className="btn">View results <Icon name="arrow" /></span>
+      </a>}
+    </div>
+    {data.projects.length > 0 && <button type="button" className="btn ghost" onClick={finishWelcome}>Open workspace overview <Icon name="arrow" /></button>}
+    {create}
+  </main>;
+
   return <main className="page workspace-page studio-overview">
     <PageHeader page="home" eyebrow={<><Icon name="building" /> {org!.name}</>}
-      actions={<>
-        <a className="btn ghost" href={PAGES.guide.href}><Icon name={PAGES.guide.icon} /> {PAGES.guide.nav}</a>
-        <a className="btn" href={PAGES.operator.href}><Icon name={PAGES.operator.icon} /> {PAGES.operator.nav}</a>
-      </>} />
-
-    {error && <ErrorBox message={error} onRetry={() => setAttempt(value => value + 1)} />}
+      actions={canEdit && !operator && <button className="btn ghost" type="button" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>} />
     <div className="overview-lead">
-      <section className="studio-hero" aria-labelledby="hero-title">
+      <section className="studio-hero next-action" aria-labelledby="hero-title">
         <div className="studio-hero-copy">
-          <h2 id="hero-title">Build a detector for your parts</h2>
-          <p>Start with one good photo or build a dataset from your production images.</p>
+          <span className="eyebrow">{operator ? 'Ready to inspect' : action ? 'Your next step' : 'Read-only access'}</span>
+          <h2 id="hero-title">{action?.title ?? 'Explore your workspace'}</h2>
+          <p>{action?.hint ?? 'Browse saved projects and inspection results.'}</p>
           <div className="hero-actions">
-            {canEdit && <a className="btn" href={PAGES.teach.href}><Icon name={PAGES.teach.icon} /> {PAGES.teach.nav}</a>}
-            {canEdit && <button type="button" className="btn ghost" onClick={() => setCreating(true)}>
-              <Icon name="plus" /> New project
-            </button>}
-            {!canEdit && <a className="btn ghost" href={PAGES.projects.href}>Browse projects <Icon name="arrow" /></a>}
+            <a className="btn" href={action?.href ?? '/projects'}>{action?.label ?? 'Browse projects'} <Icon name="arrow" /></a>
+            {canEdit && pending > 0 && <a className="btn ghost" href="/results">Review flagged results ({pending})</a>}
+            {canEdit && !operator && resume && resume !== action?.href && last.page === 'project' &&
+              <a className="btn ghost" href={resume}>Resume {STEP_INFO[last.step].label}</a>}
           </div>
         </div>
-        <ol className="hero-steps" aria-label="Steps in every project">
-          {STEPS.map(step => <li key={step} data-tooltip={STEP_INFO[step].tip}>
-            <span className="hero-step-icon"><Icon name={STEP_INFO[step].icon} /></span>
-            <span className="hero-step-text">{STEP_INFO[step].label}</span>
-          </li>)}
-        </ol>
+        <InspectionArt scene={operator ? 'run' : action ? 'scan' : 'results'} />
       </section>
 
       <section className="card overview-panel outcomes-panel" aria-labelledby="outcomes-title">
         <SectionTitle id="outcomes-title" icon="activity" title="Inspection outcomes"
           hint={`From the last ${RECENT_LIMIT} inspections`}
           actions={<a className="panel-link" href={PAGES.results.href}>All results <Icon name="arrow" /></a>} />
-        {data ? <Outcomes runs={data.recent} /> : !error && <Skeleton lines={3} label="Loading inspection outcomes" />}
+        <Outcomes runs={data.recent} />
       </section>
     </div>
 
-    {data ? <div className="overview-metrics" role="list" aria-label="Workspace totals">
+    <div className="overview-metrics" role="list" aria-label="Workspace totals">
       {METRICS.map(metric => <div role="listitem" key={metric.label}>
         <StatTile icon={metric.icon} tone={metric.tone} label={metric.label} value={metric.value(data)}
           hint={metric.hint} href={metric.href} />
       </div>)}
-    </div> : !error && <SkeletonCards count={4} height={112} className="overview-metrics" label="Loading workspace totals" />}
+    </div>
 
     <div className="overview-tables">
       <section className="card overview-panel" aria-labelledby="recent-title">
         <SectionTitle id="recent-title" icon="history" title="Recent inspections" hint="The latest parts checked on the line"
           actions={<a className="panel-link" href={PAGES.results.href}>View results <Icon name="arrow" /></a>} />
-        {data?.recent.length ? <ul className="overview-records">
+        {data.recent.length ? <ul className="overview-records">
           {data.recent.slice(0, 5).map(run => <li key={run.id}><a href={`/results/${run.id}`}>
             <span className="run-thumbnail">
               <img src={runImageUrl(orgId, run.id)} alt="" loading="lazy"
@@ -125,21 +176,21 @@ export function Home() {
             <StatusPill status={DECISION_STATUS[run.decision]} />
             <Icon name="chevron" className="row-go" />
           </a></li>)}
-        </ul> : data ? <EmptyState compact icon={PAGES.results.icon} title="No inspections yet"
+        </ul> : <EmptyState compact icon={PAGES.results.icon} title="No inspections yet"
           description="Results appear here after the first inspection."
           actions={<a className="btn ghost small" href={PAGES.programs.href}>
-            <Icon name={PAGES.programs.icon} /> Open {PAGES.programs.nav.toLowerCase()}</a>} />
-          : !error && <Skeleton lines={4} label="Loading recent inspections" />}
+            <Icon name={PAGES.programs.icon} /> Open {PAGES.programs.nav.toLowerCase()}</a>} />}
       </section>
 
       <section className="card overview-panel" aria-labelledby="progress-title">
         <SectionTitle id="progress-title" icon="drawBox" title="Labeling progress"
           actions={<a className="panel-link" href={PAGES.projects.href}>All projects <Icon name="arrow" /></a>} />
-        {data?.projects.length ? <ul className="dataset-progress">
+        {data.projects.length ? <ul className="dataset-progress">
           {data.projects.slice(0, 4).map(project => {
             const percent = project.photo_count ? Math.round(100 * project.labeled_count / project.photo_count) : 0;
             const classes = `${project.classes.length} ${project.classes.length === 1 ? 'class' : 'classes'}`;
-            return <li key={project.id}><a href={projectHref(orgId, project.id, 'upload')}>
+            return <li key={project.id}><a href={isReferenceProject(key, project)
+              ? '/teach/' + encodeURIComponent(project.id) : projectHref(orgId, project.id, projectStatus(project).step)}>
               <span className="dataset-icon"><Icon name={PAGES.projects.icon} /></span>
               <span className="dataset-name"><strong>{project.part_name}</strong>
                 <small>{project.capture_context?.station || classes}</small></span>
@@ -149,14 +200,13 @@ export function Home() {
               </span>
             </a></li>;
           })}
-        </ul> : data ? <EmptyState compact icon={PAGES.projects.icon} title="No projects yet"
+        </ul> : <EmptyState compact icon={PAGES.projects.icon} title="No projects yet"
           description="Add photos to start building a dataset."
           actions={canEdit && <button type="button" className="btn ghost small" onClick={() => setCreating(true)}>
-            <Icon name="plus" /> Create project</button>} />
-          : !error && <Skeleton lines={4} label="Loading labeling progress" />}
+            <Icon name="plus" /> Create project</button>} />}
       </section>
     </div>
-    {creating && <CreateProject orgId={orgId} onClose={() => setCreating(false)} />}
+    {create}
   </main>;
 }
 

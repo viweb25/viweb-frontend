@@ -77,6 +77,8 @@ export type InspectionRun = {
   sent_to_dataset_at: string | null;
   dataset_archived?: boolean;
   program_snapshot?: {
+    camera_name?: string;
+    camera_id?: string;
     revision: number;
     classes: string[];
     zones: (Omit<Zone, 'x1' | 'y1' | 'x2' | 'y2'> & {

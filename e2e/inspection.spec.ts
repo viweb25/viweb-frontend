@@ -14,11 +14,11 @@ async function signIn(page: Page, account: typeof owner) {
   await expect(page.getByRole('navigation', { name: 'Modules' })).toBeVisible();
 }
 
-test('the system theme follows the browser and an explicit choice survives reload', async ({ page }) => {
+test('light is the default and explicit theme choices survive reload', async ({ page }) => {
   const root = page.locator('html');
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/login');
-  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(root).toHaveAttribute('data-theme', 'light');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(root).toHaveAttribute('data-theme', 'light');
 
@@ -31,6 +31,9 @@ test('the system theme follows the browser and an explicit choice survives reloa
   await expect(root).toHaveAttribute('data-theme', 'dark');
   await page.getByLabel('Account menu').click();
   await theme.getByRole('button', { name: 'System' }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
   await expect(root).toHaveAttribute('data-theme', 'light');
 });
 
@@ -114,7 +117,8 @@ test('the Quick check detection demo runs through the production gateway', async
 test('an owner can inspect a board and review it while other workspaces are isolated', async ({ page, browser, baseURL }) => {
   await signIn(page, owner);
   const navigation = page.getByRole('navigation', { name: 'Modules' });
-  await navigation.getByRole('link', { name: 'Inspection programs' }).click();
+  await navigation.getByRole('link', { name: 'Projects' }).click();
+  await page.getByRole('link', { name: 'Inspection programs' }).click();
   await page.getByRole('link', { name: new RegExp(program.name) }).click();
   await expect(page).toHaveURL(new RegExp(`/programs/${program.id}$`));
   await page.reload();
@@ -181,9 +185,10 @@ test('an owner can inspect a board and review it while other workspaces are isol
 
 test('a new project can use simple label names and adjust training settings', async ({ page }) => {
   await signIn(page, owner);
-  await expect(page.getByRole('heading', { name: 'Workspace overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Vision Studio' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Modules' }).getByRole('link', { name: 'Projects', exact: true }).click();
   await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('button', { name: /Train with multiple photos/ }).click();
   await page.getByRole('dialog').getByLabel('Project name').fill('Setup test');
   await page.getByRole('button', { name: 'Continue to set up' }).click();
   await expect(page.getByRole('heading', { name: 'Define your inspection' })).toBeVisible();
@@ -203,6 +208,10 @@ test('a new project can use simple label names and adjust training settings', as
   await expect(page.getByText('Straight label', { exact: true }).first()).toBeVisible();
   await page.getByRole('list', { name: 'Project steps' }).getByRole('link', { name: /Train/ }).click();
   await expect(page.getByRole('heading', { name: 'Configure training' })).toBeVisible();
+  await expect(page.getByText('Vision Studio Detect', { exact: true })).toBeVisible();
+  await expect(page.getByText('RT-DETR R18', { exact: true })).toBeHidden();
+  await expect(page.getByText('YOLO 11', { exact: true })).toBeHidden();
+  await page.getByText('Technical settings', { exact: true }).click();
   await expect(page.getByRole('radio', { name: /RT-DETR R18/ })).toBeChecked();
   await page.getByRole('radio', { name: /YOLO 11/ }).check();
   await page.getByRole('radio', { name: /Standard training/ }).check();
@@ -307,11 +316,11 @@ test('a selected model opens an inspection draft with its versioned classes', as
 test('clean and legacy links lead to the right screens', async ({ page }) => {
   await page.goto(`/#/programs/${program.id}`);
   await expect(page).toHaveURL(new RegExp(`/login\\?next=`));
-  await expect(page.getByText('A workspace for visual inspection')).toBeVisible();
-  await expect(page.getByText('Team workspaces', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Visual inspection, one part at a time.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await page.getByRole('link', { name: 'Sign up', exact: true }).click();
   await expect(page).toHaveURL(/\/signup\?next=/);
-  await expect(page.getByText('Results and review', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/login\?next=/);
   await page.getByLabel('Email').fill(owner.email);
@@ -325,4 +334,52 @@ test('clean and legacy links lead to the right screens', async ({ page }) => {
   await expect(page).toHaveURL(/\/reset$/);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Save new password' })).toBeEnabled();
+});
+
+test('paired camera submits each requested frame once and can be revoked', async ({ page, baseURL }) => {
+  await signIn(page, { ...owner, email: 'camera-admin@local.example' });
+  await page.locator('#app-sidebar').getByRole('link', { name: 'Cameras' }).click();
+  await page.getByRole('button', { name: 'Add camera' }).click();
+  await page.getByLabel('Camera name').fill('Line A');
+  await page.getByRole('button', { name: 'Create pairing code' }).click();
+  expect((await page.request.get('/vision-studio-edge.zip')).headers()['content-type']).toContain('zip');
+  const code = await page.locator('.camera-code').nth(1).innerText();
+  const base = '/api/v1/organisations/' + owner.workspaceId + '/cameras';
+  const [camera] = await (await page.request.get(base)).json();
+  const path = base + '/' + camera.id;
+  const auth = (token: string) => ({ Authorization: 'Bearer ' + token });
+  const pair = () => page.request.post(path + '/pair', { headers: auth(code) });
+  const { token } = await (await pair()).json();
+  expect((await pair()).status()).toBe(401);
+  await page.getByRole('button', { name: 'Done' }).click();
+  const wrongOrg = path.replace(owner.workspaceId, outsider.workspaceId);
+  expect((await page.request.get(wrongOrg + '/preview')).status()).toBe(403);
+  expect((await page.request.post(wrongOrg + '/heartbeat?ready=true', { headers: auth(token) })).status()).toBe(401);
+  const ping = () => page.request.post(path + '/heartbeat?ready=true', { headers: auth(token) });
+  expect((await (await ping()).json()).ticket).toBeNull();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Published inspection').selectOption(program.id);
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await page.getByRole('button', { name: 'Inspect now' }).click();
+  await expect(page.getByText(/Waiting for a fresh capture/)).toBeVisible();
+  const { ticket } = await (await ping()).json();
+  expect(ticket).toBeTruthy();
+  const jpeg = await (await page.request.get('/person-demo.jpg')).body();
+  const frame = () => page.request.post(path + '/frames/' + ticket, {
+    headers: { ...auth(token), 'Content-Type': 'image/jpeg' }, data: jpeg,
+  });
+  const response = await frame();
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result.status).toBe('REVIEW');
+  expect((await frame()).status()).toBe(409);
+  expect((await page.request.get(path + '/preview')).status()).toBe(200);
+  const run = await page.request.get('/api/v1/organisations/' + owner.workspaceId + '/inspection-runs/' + result.run);
+  expect((await run.json()).program_snapshot.camera_name).toBe('Line A');
+  const headers = { Origin: baseURL! };
+  expect((await page.request.put(path, { headers, data: { program_id: program.id, revision: 2, interval_s: 10 } })).status()).toBe(409);
+  expect((await page.request.put(path, { headers, data: { program_id: program.id, revision: 1, interval_s: 10 } })).ok()).toBeTruthy();
+  expect((await (await ping()).json()).ticket).toBeTruthy();
+  expect((await page.request.delete(path, { headers })).ok()).toBeTruthy();
+  expect((await ping()).status()).toBe(401);
 });

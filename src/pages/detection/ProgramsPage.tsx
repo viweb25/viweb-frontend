@@ -16,7 +16,8 @@ export function ProgramsPage() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | 'live' | 'draft'>('all');
-  const [creating, setCreating] = useState(false);
+  const requested = new URLSearchParams(window.location.search).get('project');
+  const [creating, setCreating] = useState(canEdit && !!requested);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export function ProgramsPage() {
         actions={<button type="button" className="btn ghost" onClick={() => { setQuery(''); setStatus('all'); }}>Clear filters</button>} />}
     </>}
 
-    {creating && <CreateProgram orgId={orgId} onClose={() => setCreating(false)} />}
+    {creating && <CreateProgram requested={requested} orgId={orgId} onClose={() => setCreating(false)} />}
   </main>;
 }
 
@@ -100,7 +101,7 @@ function ProgramCard({ program }: { program: ProgramSummary }) {
   </a>;
 }
 
-function CreateProgram({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+function CreateProgram({ orgId, requested, onClose }: { requested: string | null; orgId: string; onClose: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [datasetId, setDatasetId] = useState('');
   const [name, setName] = useState('');
@@ -111,14 +112,14 @@ function CreateProgram({ orgId, onClose }: { orgId: string; onClose: () => void 
     const controller = new AbortController();
     listTrainingDatasets(orgId, controller.signal).then(result => {
       setProjects(result);
-      const trained = result.find(project => project.model_count > 0) ?? result[0];
+      const trained = requested ? result.find(p => p.id === requested) : result.find(project => project.model_count > 0) ?? result[0];
       if (trained) {
         setDatasetId(trained.id);
         setName(`${trained.part_name} check`);
       }
     }).catch(cause => { if (!controller.signal.aborted) setError(errorText(cause, 'Could not load projects.')); });
     return () => controller.abort();
-  }, [orgId]);
+  }, [orgId, requested]);
 
   async function create() {
     if (!datasetId || !name.trim() || busy) return;
