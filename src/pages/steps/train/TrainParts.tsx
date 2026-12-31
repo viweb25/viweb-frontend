@@ -1,9 +1,8 @@
 /* Visual building blocks for the Train step: few words, mostly pictures. */
 import { Icon, type IconName } from '../../../ui/Icon';
-import type { DetectionEngine } from '../../../services/api/trainingDatasets';
 import { colorFor } from '../../../ui/common';
 import { GOOD_PHOTOS_PER_CLASS, MIN_PHOTOS_PER_CLASS, type Project } from '../../project/useProject';
-import { PRESETS, optionsFor, type Preset } from './AdvancedSettings';
+import { PRESETS, type Preset } from './presets';
 
 type TileState = 'ok' | 'warn' | 'bad';
 
@@ -54,19 +53,17 @@ export function PhotoReadiness({ project, fixHref }: { project: Project; fixHref
   </section>;
 }
 
-export function SpeedPicker({ preset, engine, onChoose }: { preset: Preset; engine: DetectionEngine; onChoose: (preset: Preset) => void }) {
+export function SpeedPicker({ preset, onChoose }: { preset: Preset; onChoose: (preset: Preset) => void }) {
   return <section className="train-part preset-picker">
     <h2>Training preset</h2>
     <div className="presets" role="radiogroup" aria-label="Training preset">
       {(Object.keys(PRESETS) as Preset[]).map(key => {
         const item = PRESETS[key];
-        const settings = optionsFor(key, engine);
         return <label key={key} className="preset-option">
           <input type="radio" name="preset" checked={preset === key} onChange={() => onChoose(key)} />
           <span className="workspace-icon"><Icon name={item.icon} /></span>
           <strong>{item.name}</strong>
           <small>{item.sub}</small>
-          <span className="small muted">{settings.epochs} passes · {settings.imgsz} px</span>
         </label>;
       })}
     </div>

@@ -53,17 +53,16 @@ and a pass or fail decision against the reference.
      for the next photo, or E for "Nothing here". Changes save automatically.
      Label reserved photos by hand. After a first model exists, the model can suggest
      boxes on the other photos. Review suggestions before starting training.
-   - **Train** defaults to YOLO11 Nano for new projects. In **Technical settings**,
-     you can switch to RT-DETR R18. Choose a preset and press
-     **Start training**. YOLO also offers expert controls for augmentation,
-     loss weights and optimization. The trainer reports which split supplied the
-     detection score and how many images were in each split.
+   - **Train** uses YOLO11 Nano. Choose a preset, optionally name the version and press
+     **Start training**. When there are too few examples for standard training, the
+     summary explains that training will use generated variations. Reserved photos stay separate.
    - **Test** lets you upload a photo or use a live camera. Choose **Find and count** or
-     **Pass / fail check** against a good training photo, and adjust confidence.
-   - **Use** lets you download the selected model or create an inspection program
+     **Compare to a good photo** against a good training photo, and adjust confidence.
+   - **Use** lets you create an inspection program
      that uses that exact version. In the program editor, set the zones and expected
      counts, test a draft, and publish it for operators.
-4. **Inspect** (top menu) checks parts with any trained model from a photo or camera.
+4. Open **Inspection zones** on a project with photos to set a reference and define regional checks.
+5. **Quick check** checks parts with any trained model from a photo or camera.
    **Workspace** lists team members and lets you switch workspaces or sign out.
 
 Camera access requires HTTPS or localhost.

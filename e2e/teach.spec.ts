@@ -75,7 +75,7 @@ test('capturing a reference finds parts automatically, saves reviewed labels, an
     await route.fulfill({ json: { decision: pass ? 'PASS' : 'FAIL', detections: pass ? detections : detections.slice(0, 1),
       expected: { Bolt: 2 }, found: { Bolt: pass ? 2 : 1 } } });
   });
-  const sample = fileURLToPath(new URL('../public/person-demo.jpg', import.meta.url));
+  const sample = fileURLToPath(new URL('./person-demo.jpg', import.meta.url));
   for (const [button, verdict] of [['Upload test photo', 'PASS'], ['Upload another photo', 'FAIL']] as const) {
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: button }).click();
@@ -99,7 +99,7 @@ test('AI names can be confirmed, renamed, or removed before training', async ({ 
   await page.getByLabel('Project name (optional)').fill('AI name review');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Upload reference photo' }).click();
-  await (await chooser).setFiles(fileURLToPath(new URL('../public/person-demo.jpg', import.meta.url)));
+  await (await chooser).setFiles(fileURLToPath(new URL('./person-demo.jpg', import.meta.url)));
 
   let finishCanceledSearch!: () => void;
   const canceledSearch = new Promise<void>(resolve => { finishCanceledSearch = resolve; });

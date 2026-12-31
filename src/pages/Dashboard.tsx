@@ -73,8 +73,7 @@ export function Dashboard() {
     <PageHeader page="projects" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Projects' }]}
       actions={<>
         <a className="btn ghost" href="/programs"><Icon name="layers" /> Inspection programs</a>
-        <a className="btn ghost" href="/roi"><Icon name="zone" /> ROI Studio</a>
-        <a className="btn ghost" href="/inspect?mode=trained"><Icon name="scan" /> Quick check</a>
+        {totals.models > 0 && <a className="btn ghost" href="/inspect"><Icon name="scan" /> Quick check</a>}
         {canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>}</>} />
 
     {projects && <dl className="project-kpis">
@@ -133,7 +132,7 @@ function ProjectCard({ orgId, project, onDelete }: { orgId: string; project: Pro
   const teaching = isReferenceProject(progressKey(user.id, orgId), project);
   const status = projectStatus(project);
   const labeled = project.photo_count ? Math.round(100 * project.labeled_count / project.photo_count) : 0;
-  return <div style={{ position: 'relative' }}>
+  return <div className="project-entry">
     <a className="project" href={teaching ? '/teach/' + encodeURIComponent(project.id) : projectHref(orgId, project.id, status.step)}>
       <div className="project-top">
         <span className="project-icon"><Icon name={teaching ? 'camera' : STEP_INFO[status.step].icon} /></span>
@@ -160,6 +159,8 @@ function ProjectCard({ orgId, project, onDelete }: { orgId: string; project: Pro
         <span className="next">{teaching ? 'Continue teaching' : NEXT[status.step]} <Icon name="arrow" /></span>
       </div>
     </a>
+    {project.photo_count > 0 && <a className="btn link small" href={`/roi/${encodeURIComponent(project.id)}`}
+      aria-label={`Inspection zones for ${project.part_name}`}><Icon name="zone" /> Inspection zones</a>}
     {onDelete && <button type="button" className="icon-btn menu-trigger" style={{ position: 'absolute', top: '.8rem', right: '.8rem' }}
       aria-label={`Archive ${project.part_name}`} title="Archive project" onClick={onDelete}><Icon name="trash" /></button>}
   </div>;

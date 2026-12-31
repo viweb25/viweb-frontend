@@ -18,8 +18,7 @@ import { Field, IconText, SectionTitle, StatusPill } from '../../ui/kit';
 import { DETECTION_PRODUCT, PAGES, pageGroup, type StatusKey } from '../../ui/labels';
 import { navigate, useLeaveGuard } from '../../ui/navigation';
 import { CameraCapture } from '../ModelTester';
-import { optionsFor } from '../steps/train/AdvancedSettings';
-import { ONE_SHOT_DEFAULTS } from '../steps/train/OneShotSettings';
+import { optionsFor } from '../steps/train/presets';
 import { MarkCanvas, groupHue, type Mark, type Overlay } from './MarkCanvas';
 import './teach.css';
 import { uuid } from './uuid';
@@ -182,7 +181,7 @@ function PhotoPicker({ label, captureLabel, onPick, busy }: {
       </div>
       <small className="muted">Or drop a photo here</small>
     </div>
-    {camera && <CameraCapture busy={busy} demo={false} captureLabel={captureLabel}
+    {camera && <CameraCapture busy={busy} captureLabel={captureLabel}
       onCapture={image => accept(new File([image], 'camera.jpg', { type: 'image/jpeg' }))} />}
   </div>;
 }
@@ -379,7 +378,7 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
       setDiscovery(null);
       setUnsaved(false);
       const nextJob = await startTrainingJob(orgId, datasetId, saved.revision, {
-        ...optionsFor('fast'), version_name: 'Taught from one photo', one_shot: ONE_SHOT_DEFAULTS,
+        ...optionsFor('fast', { oneShot: true }), version_name: 'Taught from one photo',
       });
       setLoaded(current => current && { ...current, job: nextJob });
       setView('test');

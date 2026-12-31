@@ -28,6 +28,8 @@ test('new users choose a photo workflow on mobile', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome to Vision Studio' })).toBeVisible();
   await expect(page.getByText('Run an existing inspection')).toHaveCount(0);
+  await expect(page.getByText('Try a sample photo')).toHaveCount(0);
+  await expect(page.getByText('Test a trained model')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.getByRole('button', { name: /Get started/ }).click();
   await page.getByRole('button', { name: /Train with multiple photos/ }).click();
@@ -88,10 +90,18 @@ test('a shared workspace offers live inspections and remembers the overview choi
 test('only a tested model suggests setting up its inspection', async ({ page }) => {
   await workspace(page, 'owner', [{ ...project, labeled_count: 5, model_count: 1 }]);
   await page.goto('/');
+  await expect(page.getByRole('link', { name: /Test a trained model/ })).toHaveAttribute('href', '/inspect');
   await page.getByRole('button', { name: 'Open workspace overview' }).click();
   await expect(page.getByRole('link', { name: 'Test model' })).toBeVisible();
   await page.evaluate(() => localStorage.setItem('vision-studio.progress.sam.factory.tested.line-a', '1'));
   await page.reload();
   await page.getByRole('link', { name: 'Set up inspection' }).click();
   await expect(page.getByRole('dialog').getByRole('button', { name: /Line A/, pressed: true })).toBeVisible();
+});
+
+test('projects link directly to inspection zones and only offer Quick check with trained models', async ({ page }) => {
+  await workspace(page, 'owner', [project]);
+  await page.goto('/projects');
+  await expect(page.getByRole('link', { name: 'Inspection zones for Line A' })).toHaveAttribute('href', '/roi/line-a');
+  await expect(page.getByRole('link', { name: 'Quick check' })).toHaveCount(0);
 });

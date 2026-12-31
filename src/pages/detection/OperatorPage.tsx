@@ -108,7 +108,7 @@ function Station({ orgId, program, reload }: { orgId: string; program: ProgramSu
     </div>
     <div className="operator-layout">
       <section className="card operator-card" aria-label="Board capture">
-        <CameraCapture busy={busy || stale} demo={false} onStatus={setCamera} onCapture={image => void inspect(image)} />
+        <CameraCapture busy={busy || stale} onStatus={setCamera} onCapture={image => void inspect(image)} />
         <input type="file" accept="image/*" hidden ref={input} onChange={event => {
           const photo = event.target.files?.[0];
           event.target.value = '';

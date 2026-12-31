@@ -53,7 +53,7 @@ export function TestStep({ project, orgId, datasetId, models }: {
   models: TrainingJob[] | null;
 }) {
   const { user } = useSession();
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get('model') ?? '');
   if (!models) return <main className="page"><Loading label="Loading models…" /></main>;
   const model = models.find(item => item.id === selected) ?? models[0];
 

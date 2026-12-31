@@ -1,5 +1,5 @@
 /** Decorative drawings. The adjacent heading names each action. */
-export function InspectionArt({ scene }: { scene: 'scan' | 'sample' | 'run' | 'results' }) {
+export function InspectionArt({ scene }: { scene: 'scan' | 'test' | 'run' | 'results' }) {
   return <svg className="inspection-art" viewBox="0 0 300 172" aria-hidden="true" fill="none"
     stroke="#693c28" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <ellipse cx="151" cy="149" rx="110" ry="9" fill="#f3c69e" opacity=".42" stroke="none" />
@@ -14,7 +14,7 @@ export function InspectionArt({ scene }: { scene: 'scan' | 'sample' | 'run' | 'r
       <path d="M69 83h162" stroke="#fff" strokeWidth="6" /><path d="M69 83h162" stroke="#f66409" strokeWidth="3"/>
       <circle cx="218" cy="119" r="21" fill="white" /><path d="M208 119l7 7 13-15" stroke="#dd5505" strokeWidth="4"/>
     </>}
-    {scene === 'sample' && <>
+    {scene === 'test' && <>
       <g transform="rotate(-12 140 80)"><rect x="68" y="23" width="141" height="108" rx="10" fill="#ffb875" /></g>
       <g transform="rotate(6 150 90)">
         <rect x="88" y="31" width="140" height="109" rx="10" fill="white"/>

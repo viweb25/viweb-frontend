@@ -36,7 +36,7 @@ const METRICS: { label: string; hint: string; icon: IconName; tone: Tone; href: 
     value: data => data.projects.reduce((total, project) => total + project.labeled_count, 0),
   },
   {
-    label: 'Trained models', hint: 'Ready to test and use', icon: 'brain', tone: 'info', href: '/inspect?mode=trained',
+    label: 'Trained models', hint: 'Ready to test and use', icon: 'brain', tone: 'info', href: '/inspect',
     value: data => data.projects.reduce((total, project) => total + project.model_count, 0),
   },
   {
@@ -111,10 +111,10 @@ export function Home() {
         <strong>Run an existing inspection</strong><small>Check a product with a published setup.</small>
         <span className="btn ghost">Run inspection <Icon name="arrow" /></span>
       </a>}
-      {canEdit && <a className="welcome-choice" href="/inspect" onClick={finishWelcome}>
-        <InspectionArt scene="sample" />
-        <strong>Try a sample photo</strong><small>See how AI finds common objects. No uploads required.</small>
-        <span className="btn ghost">Try demo <Icon name="arrow" /></span>
+      {canEdit && data.projects.some(project => project.model_count > 0) && <a className="welcome-choice" href="/inspect" onClick={finishWelcome}>
+        <InspectionArt scene="test" />
+        <strong>Test a trained model</strong><small>Check a new photo or camera capture against a workspace model.</small>
+        <span className="btn ghost">Quick check <Icon name="arrow" /></span>
       </a>}
       {!canEdit && <a className="welcome-choice" href="/results">
         <InspectionArt scene="results" /><strong>View inspection results</strong>

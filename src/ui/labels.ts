@@ -111,7 +111,7 @@ export const STEP_INFO: Record<Step, StepInfo> = {
   label: { label: 'Label', title: 'Label photos', icon: 'drawBox', tip: 'Draw a box around each thing in each photo' },
   train: { label: 'Train', title: 'Train a model', icon: 'brain', tip: 'Let the model learn from your boxes' },
   test: { label: 'Test', title: 'Test the model', icon: 'inspect', tip: 'Try the model on new photos' },
-  use: { label: 'Use', title: 'Use the model', icon: 'rocket', tip: 'Download the model or inspect parts' },
+  use: { label: 'Use', title: 'Use the model', icon: 'rocket', tip: 'Create an inspection program for this model' },
 };
 
 /* ---------- Status words ---------- */

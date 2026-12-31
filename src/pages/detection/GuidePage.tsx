@@ -33,7 +33,7 @@ const TOOLS: { icon: IconName; title: string; hint: string; href: string }[] = [
   { icon: 'layers', title: 'Inspection programs', hint: 'Zones and rules', href: '/programs' },
   { icon: 'camera', title: 'Run inspection', hint: 'Check a board', href: '/operator' },
   { icon: 'flag', title: 'Results', hint: 'Review checks', href: '/results' },
-  { icon: 'inspect', title: 'Quick check', hint: 'Try any photo', href: '/inspect' },
+  { icon: 'inspect', title: 'Quick check', hint: 'Test a trained model', href: '/inspect' },
 ];
 
 /** The project the user is most likely working on: most progress, then most recent. */

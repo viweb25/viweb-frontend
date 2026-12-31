@@ -442,7 +442,7 @@ function DraftTestPanel({ ready, busy, run, onInspect }: {
         if (file) onInspect(file);
         event.target.value = '';
       }} />
-      {camera && <CameraCapture busy={busy} demo={false} onCapture={onInspect} />}
+      {camera && <CameraCapture busy={busy} onCapture={onInspect} />}
       <p className="small muted">Draft tests stay out of inspection history.</p>
     </section>
     {run && <section className="card side-card result-card" aria-live="polite">

@@ -8,31 +8,15 @@ import { PageHeader } from '../ui/PageHeader';
 import { Icon } from '../ui/Icon';
 import { ErrorBox, Loading, errorText, projectHref } from '../ui/common';
 import { useLocation } from '../ui/navigation';
-import { DemoTester, ModelTester, versionName } from './ModelTester';
+import { ModelTester, versionName } from './ModelTester';
 
 export function Inspect() {
   const { searchParams } = new URL(useLocation(), window.location.origin);
   const project = searchParams.get('project') ?? '';
   const model = searchParams.get('model') ?? '';
-  const trained = searchParams.get('mode') === 'trained' || Boolean(project);
-  return <InspectionWorkspace key={`${project}/${model}/${trained}`} initialProject={project} initialModel={model} trained={trained} />;
-}
-
-function InspectionWorkspace({ initialProject, initialModel, trained }: {
-  initialProject: string; initialModel: string; trained: boolean;
-}) {
-  const [mode, setMode] = useState<'demo' | 'trained'>(() => trained ? 'trained' : 'demo');
-
   return <main className="page wide">
-    <PageHeader page="inspect"
-      description={mode === 'demo'
-        ? 'Find people and common objects in a sample photo, your own photo, or a camera capture.'
-        : 'Check a photo or camera capture with a model trained in your workspace.'}
-      actions={<div className="seg" role="group" aria-label="Model source">
-        <button type="button" aria-pressed={mode === 'demo'} onClick={() => setMode('demo')}>Detection demo</button>
-        <button type="button" aria-pressed={mode === 'trained'} onClick={() => setMode('trained')}>Your trained models</button>
-      </div>} />
-    {mode === 'demo' ? <DemoTester /> : <TrainedModels initialProject={initialProject} initialModel={initialModel} />}
+    <PageHeader page="inspect" />
+    <TrainedModels key={`${project}/${model}`} initialProject={project} initialModel={model} />
   </main>;
 }
 
@@ -99,7 +83,7 @@ function TrainedModels({ initialProject, initialModel }: { initialProject: strin
         <span className="chip plain">{project.part_name}</span>
         <span className="chip">{versionName(model, models!)}</span>
         <span className="spacer" />
-        <a className="btn link small" href={projectHref(orgId, project.id, 'test')}>Open project <Icon name="arrow" /></a>
+        <a className="btn link small" href={`${projectHref(orgId, project.id, 'test')}?model=${encodeURIComponent(model.id)}`}>Open project <Icon name="arrow" /></a>
       </div>
       <ModelTester key={model.id} orgId={orgId} datasetId={project.id} model={model} labels={model.model_classes ?? project.classes}
         kindOf={label => project.class_info?.[label]?.kind ?? 'object'} />

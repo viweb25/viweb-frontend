@@ -88,7 +88,6 @@
 .bulk-classes { padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius); }
 .bulk-classes summary { cursor: pointer; font-weight: 650; }
 .bulk-classes .field { margin-block: .55rem; }
-.detector-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 1280px) {
   .studio-hero { grid-template-columns: minmax(0, 1fr); }
@@ -169,7 +168,9 @@
 .sidebar .side-link { min-height: 42px; }
 .sidebar .side-link[aria-current=page] { color: var(--accent-text); }
 .project-library.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 1.4rem; }
-.project-library.cards .project { height: 100%; grid-template-rows: auto 1fr auto auto; min-width: 0; padding: 1.25rem; gap: 1.25rem; }
+.project-entry { position: relative; display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.project-entry > .btn.link { align-self: flex-start; }
+.project-library.cards .project { flex: 1; grid-template-rows: auto 1fr auto auto; min-width: 0; padding: 1.25rem; gap: 1.25rem; }
 .project-library.cards .project-foot { border-top: 1px solid var(--border); padding-top: 1rem; flex-wrap: wrap; }
 .project-library.cards .classes { align-content: start; }
 .project-library .next, .project-icon { color: var(--accent-text); }
@@ -194,5 +195,4 @@
 
 .model-technical > summary { cursor: pointer; font-weight: 600; color: var(--accent-text); }
 .model-technical[open] > summary { margin-bottom: .75rem; }
-.model-technical > .detector-options { margin-top: .85rem; }
 .training-summary dd { overflow-wrap: anywhere; }

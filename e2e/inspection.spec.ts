@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 
 import { expect, test, type Page } from '@playwright/test';
@@ -47,10 +48,7 @@ test('the hosted gateways serve workspace requests and protect private endpoints
   expect((await request.get('/api/v1/demo/trained-models')).status()).toBe(404);
 
   await signIn(page, owner);
-  const sample = await page.request.get('/person-demo.jpg');
-  expect(sample.ok()).toBeTruthy();
-  expect(sample.headers()['content-type']).toBe('image/jpeg');
-  const jpeg = await sample.body();
+  const jpeg = await readFile(new URL('./person-demo.jpg', import.meta.url));
   const photoId = randomUUID();
   const digest = createHash('sha256').update(jpeg).digest('hex');
   const upload = `${dataset}/uploads/${photoId}/${digest}`;
@@ -91,7 +89,7 @@ test('the hosted gateways serve workspace requests and protect private endpoints
   expect(oversized.status()).toBe(413);
 });
 
-test('the Quick check detection demo runs through the production gateway', async ({ page }) => {
+test('Quick check opens a trained workspace model through the production gateway', async ({ page }) => {
   const cspViolations: string[] = [];
   page.on('console', message => {
     if (message.text().includes('Content Security Policy')) cspViolations.push(message.text());
@@ -102,15 +100,11 @@ test('the Quick check detection demo runs through the production gateway', async
 
   await signIn(page, owner);
   await page.goto('/inspect');
-  await expect(page.getByRole('button', { name: 'Detection demo' })).toHaveAttribute('aria-pressed', 'true');
-  const analyzed = page.waitForResponse(response => response.url().includes('/api/v1/demo/analyze'));
-  await page.getByRole('button', { name: 'Try sample photo' }).click();
-  expect((await analyzed).status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Found 1 person' })).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Photo being checked' })).toBeVisible();
-  await page.getByRole('button', { name: 'All objects' }).click();
-  await expect(page.getByRole('heading', { name: 'Found 2 objects' })).toBeVisible();
-  await expect(page.getByText('chair 81%')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Detection demo' })).toHaveCount(0);
+  await expect(page.getByLabel('Model version')).toHaveValue(program.modelJobId);
+  await page.locator('input[type=file]').setInputFiles('e2e/person-demo.jpg');
+  await expect(page.getByText('Straight label 90%')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open project' })).toHaveAttribute('href', new RegExp('model=' + program.modelJobId));
   expect(cspViolations).toEqual([]);
 });
 
@@ -209,22 +203,12 @@ test('a new project can use simple label names and adjust training settings', as
   await page.getByRole('list', { name: 'Project steps' }).getByRole('link', { name: /Train/ }).click();
   await expect(page.getByRole('heading', { name: 'Configure training' })).toBeVisible();
   await expect(page.getByText('Vision Studio Detect', { exact: true })).toBeVisible();
-  await expect(page.getByText('RT-DETR R18', { exact: true })).toBeHidden();
-  await expect(page.getByText('YOLO 11', { exact: true })).toBeHidden();
-  await page.getByText('Technical settings', { exact: true }).click();
-  await expect(page.getByRole('radio', { name: /YOLO 11/ })).toBeChecked();
-  await expect(page.getByRole('combobox', { name: /Model size/ })).toHaveValue('n');
-  await page.getByRole('radio', { name: /RT-DETR R18/ }).check();
-  await expect(page.getByRole('radio', { name: /RT-DETR R18/ })).toBeChecked();
-  await page.getByRole('radio', { name: /YOLO 11/ }).check();
-  await page.getByRole('radio', { name: /Standard training/ }).check();
-  await page.getByRole('spinbutton', { name: 'Training passes' }).fill('50');
-  await page.getByRole('spinbutton', { name: 'Validation photos (%)' }).fill('25');
-  await expect(page.getByText('65% / 25% / 10%', { exact: true })).toBeVisible();
-  await page.getByText('Example settings for a fixed camera', { exact: true }).click();
-  await page.getByRole('button', { name: 'Apply photo adjustments' }).click();
-  await expect(page.getByRole('checkbox', { name: 'Use mirrored photos during training' })).not.toBeChecked();
-  await expect(page.getByRole('slider', { name: /Brightness variety/ })).toHaveValue('0.15');
+  await expect(page.getByText('Technical settings')).toHaveCount(0);
+  await expect(page.getByRole('spinbutton')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: /Quick trial/ })).toBeChecked();
+  await page.getByLabel('Model version name').fill('Packaging');
+  await page.getByRole('radio', { name: /More detail/ }).check();
+  await expect(page.getByLabel('Model version name')).toHaveValue('Packaging');
   await expect(page.getByRole('button', { name: 'Start training' })).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -288,7 +272,7 @@ test('operators can reserve, review, and queue a separate test set', async ({ pa
   await page.getByRole('button', { name: 'Start training' }).click();
   const job = await started;
   expect(job.status()).toBe(202);
-  expect(job.request().postDataJSON().options.test_percent).toBe(0);
+  expect(job.request().postDataJSON().options).toMatchObject({ engine: 'yolo', model_size: 'n', test_percent: 0 });
 });
 
 
@@ -298,6 +282,8 @@ test('a selected model opens an inspection draft with its versioned classes', as
   const { dataset_id: datasetId } = await (await page.request.get(`${prefix}/${program.id}`)).json();
   await page.goto(`/projects/${owner.workspaceId}/${datasetId}/use?model=${program.modelJobId}`);
   await expect(page.getByRole('cell', { name: 'Reserved test photos (6)' })).toBeVisible();
+  await expect(page.getByText('Download the model')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Test model' })).toHaveAttribute('href', new RegExp('model=' + program.modelJobId));
   await page.getByRole('button', { name: 'Create inspection program' }).click();
   await expect(page).toHaveURL(/\/programs\/[a-z0-9-]+$/);
   const id = new URL(page.url()).pathname.split('/').at(-1)!;
@@ -367,7 +353,7 @@ test('paired camera submits each requested frame once and can be revoked', async
   await expect(page.getByText(/Waiting for a fresh capture/)).toBeVisible();
   const { ticket } = await (await ping()).json();
   expect(ticket).toBeTruthy();
-  const jpeg = await (await page.request.get('/person-demo.jpg')).body();
+  const jpeg = await readFile(new URL('./person-demo.jpg', import.meta.url));
   const frame = () => page.request.post(path + '/frames/' + ticket, {
     headers: { ...auth(token), 'Content-Type': 'image/jpeg' }, data: jpeg,
   });

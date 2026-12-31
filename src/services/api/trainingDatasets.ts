@@ -183,10 +183,6 @@ export async function cancelTrainingJob(orgId: string, datasetId: string, jobId:
   if (!response.ok) throw await readApiError(response);
 }
 
-export function checkpointUrl(orgId: string, datasetId: string, jobId: string, variant: 'best' | 'last' = 'best') {
-  return `${endpoint(orgId)}/${datasetId}/jobs/${jobId}/checkpoint?variant=${variant}`;
-}
-
 export function listCompletedJobs(orgId: string, datasetId: string, signal?: AbortSignal) {
   return get<TrainingJob[]>(`${endpoint(orgId)}/${datasetId}/jobs`, signal);
 }
