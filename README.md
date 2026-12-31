@@ -29,6 +29,65 @@ This deployment targets a static frontend with a server-side reverse proxy. A
 static-only host must support an equivalent server-side rewrite that can keep the
 gateway key private. Use the backend's exact proxy policy for allowed routes.
 
+## Registering a large panel
+
+Open **Projects → New project → Inspect a large panel**. Enter the panel name,
+model number and design revision. Use **Upload overview** or **Camera** to add a
+front-facing image of the entire assembly. A template can be saved before all
+zones have close-ups.
+
+- Choose rows and columns and select **Generate grid**. The default gives A1
+  through C3. Grids support 1–20 rows and columns and up to 100 zones total.
+- For irregular layouts, choose **Draw zone** and drag across the photo.
+  Select a rectangle to move it, resize it with its handles, or rename it.
+- Select each zone to upload a close-up or capture it with the camera. Check
+  the close-up again if you change its zone boundaries.
+- Select **Save panel**. Reopen it under **Projects → Panel templates**.
+  Replacing the overview clears the zone layout. Regenerating a grid replaces
+  the zones. Create a separate template to retain another design revision.
+
+The photo count tracks reference collection only. Registering a panel does
+not train a model or run an inspection. Camera capture requires localhost or
+HTTPS and browser permission. Uploads work without camera permission.
+
+### Register components in a zone
+
+Select a zone and open **Register components**. The editor uses the close-up
+when present, otherwise it crops the overview. Adding or replacing a reference
+changes the coordinate frame and requires clearing its component boxes.
+Capture close-ups first for fine details.
+
+1. Choose **Draw box** and drag around a part. Alternatively use **Suggest
+   parts** and review the dashed boxes. Each search shows at most 12 proposals.
+   Enable small and nested parts for finer details. Review every proposal,
+   including its size and position. Suggestions can miss parts and mark
+   unrelated visual features.
+2. Name each box and enter its expected quantity. Use one box per part for
+   individual locations or a single box for a group. Avoid counting the same
+   part in overlapping zones. Clear **Required for inspection** for reference-only
+   items. Only required quantities contribute to the totals.
+3. Confirm or reject AI suggestions. **Discard remaining suggestions** leaves
+   manual and confirmed boxes intact. Use **Apply to zone**, then **Save panel**.
+   The panel totals describe expectations, not inspection results.
+
+### Inspect a panel
+
+1. Open **Panel templates → Scan & reports**, enter the serial number and
+   choose **Start inspection**. Each inspection keeps its own template snapshot.
+2. Open the camera over HTTPS or localhost. Hold one entire zone in view,
+   square to the camera. Auto scan samples periodically. Move on when the zone
+   is recorded. You can also upload a photo of a single zone.
+3. Select a zone to compare the reference and aligned image. **Retake zone**
+   replaces that zone only. Return to the list to resume an unfinished inspection.
+4. **Finish inspection** locks the report. Reopen it from **Scan & reports**
+   and choose **Print / Save PDF** to export it.
+
+PASS requires every zone and every required check to pass. A suspected
+missing, misplaced or obscured part produces FAIL. Unscanned zones, empty
+checklists and uncertain evidence prevent PASS. Mark each component separately
+because a group count requires manual review. Only marked locations are checked.
+The demo compares visible appearance and cannot confirm electrical connectivity.
+
 ## Using Vision Studio
 
 Choose **Teach from one photo** for a single reference photo. Capture or upload one

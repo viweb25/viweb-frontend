@@ -225,10 +225,10 @@ function ImageTester({ labels, kindOf, views = [], check }: {
 
 export type CameraStatus = 'off' | 'starting' | 'ready' | 'error';
 
-export function CameraCapture({ busy, onCapture, onStatus, captureLabel = 'Capture and check' }: {
+export function CameraCapture({ busy, onCapture, onStatus, autoScan, captureLabel = 'Capture and check' }: {
   busy: boolean; onCapture: (image: Blob) => void;
   onStatus?: (status: CameraStatus) => void;
-  captureLabel?: string;
+  captureLabel?: string; autoScan?: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -266,7 +266,7 @@ export function CameraCapture({ busy, onCapture, onStatus, captureLabel = 'Captu
     onStatus?.('starting');
     try {
       const next = await navigator.mediaDevices.getUserMedia({
-        video: id ? { deviceId: { exact: id }, width: { ideal: 1920 } } : { width: { ideal: 1920 } }, audio: false,
+        video: id ? { deviceId: { exact: id }, width: { ideal: 1920 } } : { width: { ideal: 1920 }, facingMode: autoScan !== undefined ? { ideal: 'environment' } : undefined }, audio: false,
       });
       if (request !== cameraRequest.current) {
         next.getTracks().forEach(track => track.stop());
@@ -297,6 +297,14 @@ export function CameraCapture({ busy, onCapture, onStatus, captureLabel = 'Captu
       if (request === cameraRequest.current) setStarting(false);
     }
   }
+
+  useEffect(() => {
+    if (!autoScan || busy || !stream) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void capture();
+    }, 1600);
+    return () => window.clearInterval(timer);
+  });
 
   async function capture() {
     const element = video.current;

@@ -45,7 +45,7 @@ export function OperatorPage({ programId }: { programId?: string }) {
 
   return <main className="page wide">
     <PageHeader page="operator"
-      actions={<><a className="btn ghost" href="/cameras"><Icon name="camera" /> Edge cameras</a><a className="btn ghost" href={PAGES.results.href}><Icon name={PAGES.results.icon} /> {PAGES.results.nav}</a></>} />
+      actions={<><a className="btn ghost" href="/panels">Panel inspections</a><a className="btn ghost" href="/cameras"><Icon name="camera" /> Edge cameras</a><a className="btn ghost" href={PAGES.results.href}><Icon name={PAGES.results.icon} /> {PAGES.results.nav}</a></>} />
     {!canEdit ? <div className="notice">Your workspace role has read-only access to inspections.</div>
       : error ? <ErrorBox message={error} onRetry={reload} />
       : !programs ? <Loading label="Loading live programs…" />

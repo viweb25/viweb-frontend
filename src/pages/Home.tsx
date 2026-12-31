@@ -122,6 +122,7 @@ export function Home() {
         <span className="btn">View results <Icon name="arrow" /></span>
       </a>}
     </div>
+    <a className="btn link" href="/panels"><Icon name="grid" /> Panel templates</a>
     {data.projects.length > 0 && <button type="button" className="btn ghost" onClick={finishWelcome}>Open workspace overview <Icon name="arrow" /></button>}
     {create}
   </main>;

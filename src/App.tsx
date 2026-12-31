@@ -5,6 +5,8 @@ import { useSession } from './context/SessionContext';
 import { useWorkspace } from './context/WorkspaceContext';
 import { progressKey, remember } from './pages/project/progress';
 import { Dashboard } from './pages/Dashboard';
+import { PanelScans } from './pages/panels/PanelScans';
+import { PanelPage } from './pages/panels/PanelPage';
 import { Home } from './pages/Home';
 import { Cameras } from './pages/Cameras';
 import { Inspect } from './pages/Inspect';
@@ -76,6 +78,8 @@ export function App() {
   return <AppShell page={route.page} orgId={org.org_id}>
     {route.page === 'home' && <Home key={org.org_id} />}
     {route.page === 'projects' && <Dashboard key={org.org_id} />}
+    {route.page === 'panels' && route.scan && route.id && <PanelScans key={[org.org_id, route.id, route.scan].join('/')} org={org.org_id} id={route.id} scan={route.scan} />}
+    {route.page === 'panels' && !route.scan && <PanelPage key={`${org.org_id}/${route.id}`} org={org.org_id} id={route.id} />}
     {route.page === 'guide' && <GuidePage />}
     {route.page === 'programs' && <ProgramsPage key={org.org_id} />}
     {route.page === 'program' && <ProgramEditor key={`${org.org_id}/${route.id}`} programId={route.id} />}

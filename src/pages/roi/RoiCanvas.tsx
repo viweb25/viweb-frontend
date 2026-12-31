@@ -27,6 +27,7 @@ export const RoiCanvas = forwardRef<CanvasHandle, {
   selected: string | null;
   tool: Tool;
   editable: boolean;
+  panOnly?: boolean;
   onSelect: (id: string | null) => void;
   /** Live shape change while dragging (not yet an undo step). */
   onShape?: (id: string, shape: Shape) => void;
@@ -39,7 +40,7 @@ export const RoiCanvas = forwardRef<CanvasHandle, {
   underlay?: ReactNode;
   overlay?: ReactNode;
   alt: string;
-}>(function RoiCanvas({ src, width, height, regions, selected, tool, editable, onSelect, onShape, onCommit, onBegin, onCreate, onPointer, underlay, overlay, alt }, ref) {
+}>(function RoiCanvas({ src, width, height, regions, selected, tool, editable, panOnly, onSelect, onShape, onCommit, onBegin, onCreate, onPointer, underlay, overlay, alt }, ref) {
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
@@ -109,7 +110,7 @@ export const RoiCanvas = forwardRef<CanvasHandle, {
     const target = event.target as Element;
     frame.current!.setPointerCapture(event.pointerId);
     frame.current!.focus({ preventScroll: true });
-    if (event.button === 1 || space.current) {
+    if (panOnly || event.button === 1 || space.current) {
       drag.current = { mode: 'pan', start: local(event), pan };
       return;
     }

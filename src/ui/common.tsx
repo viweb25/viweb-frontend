@@ -10,6 +10,7 @@ export type Step = typeof STEPS[number];
 export type Route =
   | { page: 'home' }
   | { page: 'projects' }
+  | { page: 'panels'; id?: string; scan?: string }
   | { page: 'guide' }
   | { page: 'programs' }
   | { page: 'cameras' }
@@ -38,6 +39,7 @@ export function parseRoute(path = window.location.pathname): Route {
     return { page: 'project', org: parts[1], dataset: parts[2], step };
   }
   if (parts[0] === 'projects') return { page: 'projects' };
+  if (parts[0] === 'panels') return { page: 'panels', id: parts[1], scan: parts[2] === 'scans' ? parts[3] || 'list' : undefined };
   if (parts[0] === 'cameras') return { page: 'cameras' };
   if (parts[0] === 'programs') return parts[1] ? { page: 'program', id: parts[1] } : { page: 'programs' };
   if (parts[0] === 'results') return parts[1] ? { page: 'results', run: parts[1] } : { page: 'results' };

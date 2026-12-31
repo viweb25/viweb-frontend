@@ -32,6 +32,10 @@ export const PAGES: Record<ShellPage, PageInfo> = {
     title: 'Workspace overview', nav: 'Home', icon: 'studioHome', href: '/',
     description: 'Your projects, models and latest inspection results at a glance.',
   },
+  panels: {
+    title: 'Panel templates', nav: 'Panels', icon: 'grid', href: '/panels',
+    description: 'Map inspection zones on a complete panel and collect a close-up of each area.',
+  },
   projects: {
     title: 'Projects', nav: 'Projects', icon: 'projectFiles', href: '/projects',
     description: 'Each project holds the photos, labels and trained models for one thing you want to detect.',

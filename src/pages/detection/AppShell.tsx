@@ -12,7 +12,7 @@ import { initials, type ShellPage } from '../../ui/common';
 import { useStoredFlag } from '../../ui/theme';
 
 /** Extra pages a module section opens (the "programs" section also covers one program's editor). */
-const SECTION_PAGES: Partial<Record<ShellPage, ShellPage[]>> = { projects: ['projects', 'teach', 'roi', 'inspect', 'programs', 'program'] };
+const SECTION_PAGES: Partial<Record<ShellPage, ShellPage[]>> = { projects: ['projects', 'panels', 'teach', 'roi', 'inspect', 'programs', 'program'] };
 
 /** Pages that are always in the sidebar, whatever modules the API reports. */
 const ALWAYS_SHOWN = new Set<ShellPage>(['home', 'team']);

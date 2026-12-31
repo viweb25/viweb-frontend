@@ -72,6 +72,7 @@ export function Dashboard() {
   return <main className="page workspace-page">
     <PageHeader page="projects" breadcrumbs={[{ label: 'Workspace', href: '/' }, { label: 'Projects' }]}
       actions={<>
+        <a className="btn ghost" href="/panels"><Icon name="grid" /> Panel templates</a>
         <a className="btn ghost" href="/programs"><Icon name="layers" /> Inspection programs</a>
         {totals.models > 0 && <a className="btn ghost" href="/inspect"><Icon name="scan" /> Quick check</a>}
         {canEdit && <button type="button" className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New project</button>}</>} />
@@ -190,8 +191,12 @@ export function CreateProject({ orgId, onClose }: { orgId: string; onClose: () =
   }
 
   if (!multiple) return <Modal key="method" title="How do you want to start?" onClose={onClose}
-    description="Choose the photos you have available." footer={<button type="button" className="btn ghost" onClick={onClose}>Cancel</button>}>
+    description="Choose how to set up your project." footer={<button type="button" className="btn ghost" onClick={onClose}>Cancel</button>}>
     <div className="stack">
+      <a className="start-choice" href="/panels/new">
+        <Icon name="grid" /><span><strong>Inspect a large panel</strong>
+          <small>Register a panel, draw zones and capture detailed reference photos.</small></span><Icon name="arrow" />
+      </a>
       <a className="start-choice" href="/teach">
         <Icon name="camera" /><span><strong>Start with one good photo</strong>
           <small>Upload a complete product. Confirm the parts AI suggests, then try a second photo.</small></span><Icon name="arrow" />

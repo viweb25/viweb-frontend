@@ -29,6 +29,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlsplit(self.path)
+        if url.path == "/api/v1/panel-scan":
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            zone = data["zones"][0]
+            checks = [{"id": c["id"], "status": "PASS", "reason": "Matched"}
+                      for c in zone["components"] if c["required"]]
+            self.respond({"zone": zone["id"], "checks": checks, "image": data["jpeg"], "inliers": 80})
+            return
         if url.path not in {PREVIEW, "/api/v1/part-proposals"}:
             self.send_error(404)
             return
