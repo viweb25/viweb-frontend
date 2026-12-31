@@ -85,7 +85,7 @@ function SetupView({ project, orgId, datasetId, previousOptions, onStarted }: {
     previousOptions?.one_shot || project.trainingPhotos.length < MIN_PHOTOS_TO_TRAIN ? 'one_shot' : 'standard');
   const [oneShot, setOneShot] = useState(() => previousOptions?.one_shot ?? ONE_SHOT_DEFAULTS);
   const [preset, setPreset] = useState<Preset>(() => mode === 'one_shot' ? 'fast' : 'balanced');
-  const [options, setOptions] = useState<TrainingOptions>(() => optionsFor(preset, previousOptions ? previousOptions.engine ?? 'yolo' : 'rtdetr'));
+  const [options, setOptions] = useState<TrainingOptions>(() => optionsFor(preset, previousOptions?.engine));
   const [advanced, setAdvanced] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');

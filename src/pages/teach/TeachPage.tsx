@@ -379,7 +379,7 @@ function TeachProject({ orgId, datasetId, canEdit }: { orgId: string; datasetId:
       setDiscovery(null);
       setUnsaved(false);
       const nextJob = await startTrainingJob(orgId, datasetId, saved.revision, {
-        ...optionsFor('fast', 'rtdetr'), version_name: 'Taught from one photo', one_shot: ONE_SHOT_DEFAULTS,
+        ...optionsFor('fast'), version_name: 'Taught from one photo', one_shot: ONE_SHOT_DEFAULTS,
       });
       setLoaded(current => current && { ...current, job: nextJob });
       setView('test');

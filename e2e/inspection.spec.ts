@@ -212,6 +212,9 @@ test('a new project can use simple label names and adjust training settings', as
   await expect(page.getByText('RT-DETR R18', { exact: true })).toBeHidden();
   await expect(page.getByText('YOLO 11', { exact: true })).toBeHidden();
   await page.getByText('Technical settings', { exact: true }).click();
+  await expect(page.getByRole('radio', { name: /YOLO 11/ })).toBeChecked();
+  await expect(page.getByRole('combobox', { name: /Model size/ })).toHaveValue('n');
+  await page.getByRole('radio', { name: /RT-DETR R18/ }).check();
   await expect(page.getByRole('radio', { name: /RT-DETR R18/ })).toBeChecked();
   await page.getByRole('radio', { name: /YOLO 11/ }).check();
   await page.getByRole('radio', { name: /Standard training/ }).check();

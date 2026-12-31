@@ -34,8 +34,7 @@ gateway key private. Use the backend's exact proxy policy for allowed routes.
 Choose **Teach from one photo** for a single reference photo. Capture or upload one
 good assembly and Vision Studio will mark candidate parts and show their crops.
 Assign a class to each part or group, remove unwanted boxes, and draw any missing
-boxes. **Train model** prepares the reviewed labels and fine-tunes Hugging Face
-RT-DETR R18. When
+boxes. **Train model** prepares the reviewed labels and fine-tunes YOLO11 Nano. When
 training finishes, capture or upload a new photo to see detected classes, counts,
 and a pass or fail decision against the reference.
 
@@ -54,7 +53,8 @@ and a pass or fail decision against the reference.
      for the next photo, or E for "Nothing here". Changes save automatically.
      Label reserved photos by hand. After a first model exists, the model can suggest
      boxes on the other photos. Review suggestions before starting training.
-   - **Train** lets you select RT-DETR R18 or YOLO 11, choose a preset and press
+   - **Train** defaults to YOLO11 Nano for new projects. In **Technical settings**,
+     you can switch to RT-DETR R18. Choose a preset and press
      **Start training**. YOLO also offers expert controls for augmentation,
      loss weights and optimization. The trainer reports which split supplied the
      detection score and how many images were in each split.

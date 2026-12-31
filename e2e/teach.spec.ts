@@ -45,8 +45,8 @@ test('capturing a reference finds parts automatically, saves reviewed labels, an
   await page.getByRole('button', { name: 'Train model' }).click();
   const job = await jobResponse;
   expect(job.status()).toBe(202);
-  expect(job.request().postDataJSON().options.engine).toBe('rtdetr');
-  expect((await job.json()).engine).toBe('rtdetr');
+  expect(job.request().postDataJSON().options).toMatchObject({ engine: 'yolo', model_size: 'n' });
+  expect((await job.json()).engine).toBe('yolo');
   expect(job.request().postDataJSON().options.one_shot.samples).toBeGreaterThan(0);
   const saved = await (await page.request.get(dataset)).json();
   expect(saved.classes).toEqual(['Bolt']);
