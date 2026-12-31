@@ -34,7 +34,7 @@ export function App() {
   useEffect(() => {
     if (!org || (route.page === 'project' && route.org !== org.org_id)) return;
     const key = progressKey(user.id, org.org_id);
-    if (route.page === 'project' || route.page === 'program' || (route.page === 'operator' && route.program)
+    if ((route.page === 'panels' && route.id && route.id !== 'new') || route.page === 'project' || route.page === 'program' || (route.page === 'operator' && route.program)
       || ((route.page === 'teach' || route.page === 'roi') && route.dataset)) {
       remember(key, window.location.pathname);
       if (route.page === 'teach') remember(key + '.teach.' + route.dataset, 'yes');
@@ -61,6 +61,16 @@ export function App() {
     </main>
   </>;
 
+  if (org.role === 'operator' && !['home', 'operator', 'results', 'panels'].includes(route.page)
+      && !(route.page === 'project' && route.org !== org.org_id)) {
+    return <AppShell page="home" orgId={org.org_id}>
+      <main className="page narrow"><section className="card stack">
+        <h1>Operator station</h1><p>Ask an engineer to change the inspection setup.</p>
+        <a className="btn" href="/operator">Start inspection</a><a href="/results?all=1">View reports</a>
+      </section></main>
+    </AppShell>;
+  }
+
   if (route.page === 'project') {
     if (route.org !== org.org_id && !organisations.some(item => item.org_id === route.org)) {
       return <>
@@ -79,10 +89,10 @@ export function App() {
     {route.page === 'home' && <Home key={org.org_id} />}
     {route.page === 'projects' && <Dashboard key={org.org_id} />}
     {route.page === 'panels' && route.scan && route.id && <PanelScans key={[org.org_id, route.id, route.scan].join('/')} org={org.org_id} id={route.id} scan={route.scan} />}
-    {route.page === 'panels' && !route.scan && <PanelPage key={`${org.org_id}/${route.id}`} org={org.org_id} id={route.id} />}
+    {route.page === 'panels' && !route.scan && <PanelPage key={`${org.org_id}/${route.id}/${location.search}`} org={org.org_id} id={route.id} />}
     {route.page === 'guide' && <GuidePage />}
     {route.page === 'programs' && <ProgramsPage key={org.org_id} />}
-    {route.page === 'program' && <ProgramEditor key={`${org.org_id}/${route.id}`} programId={route.id} />}
+    {route.page === 'program' && <ProgramEditor key={`${org.org_id}/${route.id}/${location.search}`} programId={route.id} />}
     {route.page === 'cameras' && <Cameras key={org.org_id} />}
     {route.page === 'operator' && <OperatorPage key={org.org_id} programId={route.program} />}
     {route.page === 'results' && <ResultsPage key={org.org_id} runId={route.run} />}
@@ -103,6 +113,7 @@ export function Topbar({ children, right, compact, onMenu, menuOpen, menuControl
   menuOpen?: boolean;
   menuControls?: string;
 }) {
+  const { operator } = useWorkspace();
   return <header className={`topbar${compact ? ' compact' : ''}`}>
     <div className="topbar-inner">
       {onMenu && <button type="button" className="icon-btn topbar-menu" onClick={onMenu}
@@ -113,8 +124,8 @@ export function Topbar({ children, right, compact, onMenu, menuOpen, menuControl
       {children}
       <span className="spacer" />
       {right}
-      <a className="icon-btn topbar-help" href={PAGES.guide.href} aria-label={`Help: ${PAGES.guide.title}`}
-        data-tooltip={PAGES.guide.title} data-tooltip-side="bottom"><Icon name="help" /></a>
+      {!operator && <a className="icon-btn topbar-help" href={PAGES.guide.href} aria-label={`Help: ${PAGES.guide.title}`}
+        data-tooltip={PAGES.guide.title} data-tooltip-side="bottom"><Icon name="help" /></a>}
       <UserMenu />
     </div>
   </header>;
@@ -190,8 +201,9 @@ function UserMenu() {
         </button>)}
       </div>
       <div className="menu-sep" />
+      {org?.role !== 'operator' && <>
       <a href={PAGES.team.href} onClick={() => { if (ref.current) ref.current.open = false; }}><Icon name={PAGES.team.icon} /> {PAGES.team.title}</a>
-      <a href={PAGES.guide.href} onClick={() => { if (ref.current) ref.current.open = false; }}><Icon name={PAGES.guide.icon} /> {PAGES.guide.title}</a>
+      <a href={PAGES.guide.href} onClick={() => { if (ref.current) ref.current.open = false; }}><Icon name={PAGES.guide.icon} /> {PAGES.guide.title}</a></>}
       <button type="button" disabled={busy} onClick={async () => {
         setBusy(true);
         setError(false);

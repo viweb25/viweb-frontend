@@ -38,7 +38,7 @@ export function nextAction(org: string, projects: ProjectSummary[], programs: Pr
     title: items.length === 1 ? items[0].published_name || items[0].name : 'Choose a product',
     hint: 'Capture a photo or upload one to check a product and save the result.',
     href: items.length === 1 ? '/operator/' + encodeURIComponent(items[0].id) : '/operator',
-    label: 'Run inspection',
+    label: 'Start inspection',
   });
   if (route.page === 'operator') {
     const selected = live.find(p => p.id === route.program);

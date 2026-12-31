@@ -190,21 +190,18 @@ export function CreateProject({ orgId, onClose }: { orgId: string; onClose: () =
     }
   }
 
-  if (!multiple) return <Modal key="method" title="How do you want to start?" onClose={onClose}
+  if (!multiple) return <Modal key="method" title="What do you want to inspect?" onClose={onClose}
     description="Choose how to set up your project." footer={<button type="button" className="btn ghost" onClick={onClose}>Cancel</button>}>
     <div className="stack">
-      <a className="start-choice" href="/panels/new">
-        <Icon name="grid" /><span><strong>Inspect a large panel</strong>
-          <small>Register a panel, draw zones and capture detailed reference photos.</small></span><Icon name="arrow" />
-      </a>
-      <a className="start-choice" href="/teach">
-        <Icon name="camera" /><span><strong>Start with one good photo</strong>
-          <small>Upload a complete product. Confirm the parts AI suggests, then try a second photo.</small></span><Icon name="arrow" />
+      <a className="start-choice" href="/panels/new?setup=1">
+        <Icon name="grid" /><span><strong>A large panel or cabinet</strong>
+          <small>Check that every part is in its place. Four guided steps.</small></span><Icon name="arrow" />
       </a>
       <button type="button" className="start-choice" onClick={() => setMultiple(true)}>
-        <Icon name="images" /><span><strong>Train with multiple photos</strong>
-          <small>Name the parts, add at least four photos, then mark the parts and train.</small></span><Icon name="arrow" />
+        <Icon name="images" /><span><strong>A single product or part</strong>
+          <small>Find, count or check objects. Train AI with multiple photos.</small></span><Icon name="arrow" />
       </button>
+      <a className="btn link small" href="/teach">Quick demo · Start with one good photo</a>
     </div>
   </Modal>;
 

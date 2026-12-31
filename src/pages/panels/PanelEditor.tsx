@@ -1,62 +1,16 @@
-import { useCallback, useRef, useState } from 'react';
-import { makeJpeg } from '../../inspectionImage';
+import { useState } from 'react';
 import { panelUrl, savePanel, type Panel, type Photo, type Zone } from '../../services/api/panels';
-import { ErrorBox, Modal, errorText, useObjectUrl, useToast } from '../../ui/common';
+import { ErrorBox, errorText, useToast } from '../../ui/common';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { navigate, useLeaveGuard } from '../../ui/navigation';
-import { CameraCapture } from '../ModelTester';
 import { useHistory } from '../roi/useHistory';
 import { ComponentEditor } from './ComponentEditor';
 import { totals } from './components';
+import { ZoneTrainingControls, createZoneDataset } from './ZoneTraining';
+import { PhotoActions, usePhoto } from './PhotoActions';
+import { setupHref } from './setup';
 import { ZoneMap } from './ZoneMap';
-
-function usePhoto(url: string, photo?: Photo | null) {
-  const local = useObjectUrl(photo instanceof Blob ? photo : null);
-  return typeof photo === 'string' ? url + '/photos/' + photo : local;
-}
-
-function PhotoActions({ label, onPhoto, disabled }: {
-  label: string; onPhoto: (photo: Blob) => void; disabled: boolean;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [camera, setCamera] = useState(false);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const close = useCallback(() => setCamera(false), []);
-  async function choose(file: File) {
-    setError('');
-    setBusy(true);
-    try {
-      const bitmap = await createImageBitmap(file);
-      try {
-        const jpeg = await makeJpeg(bitmap, bitmap.width, bitmap.height);
-        onPhoto(jpeg);
-      } finally { bitmap.close(); }
-    } catch { setError('Could not read this photo. Choose a JPEG or PNG image.'); }
-    finally { setBusy(false); }
-  }
-  return <>
-    <div className="panel-tools">
-      <input ref={input} type="file" accept="image/*" hidden aria-label={label} disabled={disabled || busy}
-        onChange={event => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (file) void choose(file);
-        }} />
-      <button type="button" className="btn ghost small" disabled={disabled || busy} onClick={() => input.current?.click()}>
-        <Icon name="upload" /> {busy ? 'Reading…' : label}
-      </button>
-      <button type="button" className="btn ghost small" disabled={disabled || busy} onClick={() => setCamera(true)}>
-        <Icon name="camera" /> Camera
-      </button>
-    </div>
-    {camera && <Modal title="Capture reference" onClose={close} wide>
-      <CameraCapture busy={disabled} captureLabel="Use photo" onCapture={photo => { close(); setError(''); onPhoto(photo); }} />
-    </Modal>}
-    {error && <ErrorBox message={error} />}
-  </>;
-}
 
 const fields = [
   ['name', 'Panel name'], ['customer', 'Customer'], ['model', 'Model number'], ['revision', 'Revision'],
@@ -96,8 +50,8 @@ export function PanelEditor({ initial, org, id, canEdit }: {
   const reference = zone?.photo ? closeup : overview;
 
   function changePhoto(current: Zone, photo: Photo | null) {
-    if (current.components?.length && !window.confirm('Changing the reference clears the component boxes for this zone. Continue?')) return;
-    update(current, { photo, components: [] });
+    if (current.components?.length && !window.confirm('Changing the reference clears the training link and component boxes for this zone. Continue?')) return;
+    update(current, { photo, components: [], training: null, reference_only: false });
   }
 
   function replaceOverview(photo: Blob) {
@@ -107,16 +61,41 @@ export function PanelEditor({ initial, org, id, canEdit }: {
     setInfo(current => ({ ...current, overview: photo }));
   }
 
+  async function createTraining() {
+    if (!editable || dirty || !zone || !reference || !confirmEdit()) return;
+    setBusy('Creating training project…');
+    setError('');
+    let dataset: string | undefined;
+    try {
+      dataset = await createZoneDataset(org, saved, zone, reference);
+      const training = { dataset, job: null, confidence: .5 };
+      const linked = zones.map(z => z.id === zone.id ? { ...z, training, reference_only: false } : z);
+      await persist(linked);
+      toast('Project linked. Add more photos and review the imported boxes.');
+    } catch (cause) {
+      const recovery = dataset ? ' Project created. Reload and select it under Training project.' : '';
+      setError(errorText(cause, 'Could not prepare training.') + recovery);
+    } finally { setBusy(''); }
+  }
+
+  async function persist(items: Zone[]) {
+    const next = await savePanel(url, { ...info, zones: items }, setBusy);
+    setSaved(next);
+    setInfo(next);
+    history.reset(next.zones);
+    setDetails(false);
+  }
+
+  function confirmEdit() {
+    return !saved.active || window.confirm('Saving changes removes this setup from the operator list until you test and activate it again. Continue?');
+  }
+
   async function save() {
-    if (!editable || invalid || !dirty) return;
+    if (!editable || invalid || !dirty || !confirmEdit()) return;
     setError('');
     setBusy('Saving…');
     try {
-      const next = await savePanel(url, { ...info, zones }, setBusy);
-      setSaved(next);
-      setInfo(next);
-      history.reset(next.zones);
-      setDetails(false);
+      await persist(zones);
       toast('Panel saved');
       if (!initial.version) navigate('/panels/' + id, true);
     } catch (cause) { setError(errorText(cause, 'Could not save this panel.')); }
@@ -138,6 +117,7 @@ export function PanelEditor({ initial, org, id, canEdit }: {
         : 'Use a verified panel to create a reusable map for this design revision.'}
       breadcrumbs={[{ label: 'Projects', href: '/projects' }, { label: 'Panel templates', href: '/panels' }, { label: initial.version ? 'Edit' : 'New' }]}
       actions={canEdit ? <div className="panel-tools">
+        {saved.version > 0 && !dirty && !saved.active && <a className="btn ghost" href={setupHref(id)}>Guided setup</a>}
         {saved.version > 0 && !dirty && <a className="btn ghost" href={'/panels/' + id + '/scans'}>Scan &amp; reports</a>}
         <span className="small muted" role="status">{busy || (dirty ? 'Unsaved changes' : saved.version ? 'Saved' : 'New template')}</span>
         <button className="btn" type="button" onClick={() => void save()} disabled={!editable || !dirty || !!invalid}>
@@ -179,7 +159,7 @@ export function PanelEditor({ initial, org, id, canEdit }: {
         {!zones.length ? <p className="muted">Generate a grid or draw individual rectangles on the overview. You can save and add close-ups later.</p> :
           <div className="panel-zones" role="group" aria-label="Panel zones">
             {zones.map(z => <button type="button" key={z.id} aria-pressed={selected === z.id} title={z.name}
-              onClick={() => select(z.id)}>{z.photo && <Icon name="check" />}<span>{z.name || 'Unnamed'}</span></button>)}
+              disabled={!!busy} onClick={() => select(z.id)}>{z.photo && <Icon name="check" />}<span>{z.name || 'Unnamed'}</span></button>)}
           </div>}
         {zone ? <>
           <label className="field">Zone name<input value={zone.name} maxLength={100} disabled={!editable}
@@ -189,6 +169,8 @@ export function PanelEditor({ initial, org, id, canEdit }: {
           </button>
           <small className="muted">{zone.components?.length ?? 0} boxes · {zone.photo ? 'Uses the close-up' : 'Uses the panel crop'}</small>
           <div className="panel-tools">{totals(zone.components ?? []).map(c => <span key={c.name} className="chip">{c.name} × {c.quantity}</span>)}</div>
+          {canEdit && <ZoneTrainingControls key={zone.id} org={org} zone={zone} editable={editable}
+            dirty={dirty} onCreate={createTraining} onChange={training => update(zone, { training, reference_only: false })} />}
           <h3>Reference close-up</h3>
           {closeup ? <img className="panel-closeup" src={closeup} alt={`Close-up of ${zone.name}`} />
             : <p className="muted small">Fill the frame with this zone so small components are visible.</p>}
@@ -196,13 +178,13 @@ export function PanelEditor({ initial, org, id, canEdit }: {
             <PhotoActions key={zone.id} label={closeup ? 'Replace close-up' : 'Upload close-up'} disabled={!editable}
               onPhoto={photo => changePhoto(zone, photo)} />
             {zone.photo && <button type="button" className="btn link small" disabled={!editable} onClick={() => changePhoto(zone, null)}>Remove close-up</button>}
-            <button className="btn ghost small" type="button" disabled={!editable} onClick={() => {
+          </>}
+          {canEdit && <button className="btn ghost small" type="button" disabled={!editable} onClick={() => {
               if ((zone.photo || zone.components?.length) && !window.confirm('Remove this zone, its components and its close-up?')) return;
               const next = zones.filter(z => z.id !== selected);
               history.set(next);
               select(next[0]?.id ?? null);
-            }}><Icon name="trash" /> Delete zone</button>
-          </>}
+            }}><Icon name="trash" /> Delete zone</button>}
         </> : zones.length > 0 && <p>Select a zone to view its reference.</p>}
       </aside>
     </div>

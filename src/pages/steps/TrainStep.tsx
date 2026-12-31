@@ -16,7 +16,8 @@ const POLL_ACTIVE_MS = 3000;
 const MODEL_SIZE = { n: 'Nano', s: 'Small', m: 'Medium', l: 'Large', x: 'Extra large' } as const;
 const POLL_RETRY_MS = 5000;
 
-export function TrainStep({ project, orgId, datasetId, onModelsChanged }: {
+export function TrainStep({ panelTraining, project, orgId, datasetId, onModelsChanged }: {
+  panelTraining: boolean;
   project: Project;
   orgId: string;
   datasetId: string;
@@ -62,7 +63,7 @@ export function TrainStep({ project, orgId, datasetId, onModelsChanged }: {
     {statusError && <div className="notice" role="status"><Icon name="info" />{statusError}</div>}
     {showRun ? <RunView job={job} project={project} orgId={orgId} datasetId={datasetId}
       onChanged={() => setPoll(value => value + 1)} onNewRun={() => setSetupNew(true)} />
-      : <SetupView project={project} orgId={orgId} datasetId={datasetId} onStarted={started => {
+      : <SetupView panelTraining={panelTraining} project={project} orgId={orgId} datasetId={datasetId} onStarted={started => {
         setJob(started);
         setSetupNew(false);
         setPoll(value => value + 1);
@@ -72,15 +73,16 @@ export function TrainStep({ project, orgId, datasetId, onModelsChanged }: {
 
 /* ---------------- Setup ---------------- */
 
-function SetupView({ project, orgId, datasetId, onStarted }: {
+function SetupView({ panelTraining, project, orgId, datasetId, onStarted }: {
   project: Project;
   orgId: string;
   datasetId: string;
+  panelTraining: boolean;
   onStarted: (job: TrainingJob) => void;
 }) {
   // Use generated variations only when the real photos cannot support standard training.
-  const oneShot = project.trainingPhotos.length < MIN_PHOTOS_TO_TRAIN
-    || (!!project.blockedReason && !project.oneShotBlockedReason);
+  const oneShot = !panelTraining && (project.trainingPhotos.length < MIN_PHOTOS_TO_TRAIN
+    || (!!project.blockedReason && !project.oneShotBlockedReason));
   const [preset, setPreset] = useState<Preset>(() => oneShot ? 'fast' : 'balanced');
   const [versionName, setVersionName] = useState('');
   const [notes, setNotes] = useState('');
@@ -97,6 +99,7 @@ function SetupView({ project, orgId, datasetId, onStarted }: {
       const revision = project.dirty || !project.revision ? await project.save() : project.revision;
       const job = await startTrainingJob(orgId, datasetId, revision, {
         ...optionsFor(preset, { oneShot, reserved: project.holdoutCount > 0 }),
+        ...(panelTraining ? { fliplr: 0, mosaic: 0, scale: .15, hsv_s: .2 } : {}),
         version_name: versionName.trim(),
         notes: notes.trim(),
       });
@@ -141,6 +144,7 @@ function SetupView({ project, orgId, datasetId, onStarted }: {
             <div><dt>Labels</dt><dd>{project.labels.length}</dd></div>
             {project.holdoutCount > 0 && <div><dt>Reserved test photos</dt><dd>{project.holdoutCount}</dd></div>}
           </dl>
+          {panelTraining && <p className="small muted">Use real zone photos from several assemblies. Reserve a separate set for testing. Mirroring and mosaic are off.</p>}
           {oneShot && !blocked && <p className="notice">Training will use generated variations of your labeled photos. Test the result on new photos of real parts.</p>}
           {blocked && <div className="notice"><Icon name="info" /> {blocked}</div>}
           {error && <ErrorBox message={error} />}

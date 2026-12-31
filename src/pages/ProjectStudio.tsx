@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { Topbar } from '../App';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { panelLinks, type PanelLink } from '../services/api/panels';
 import { listCompletedJobs, type TrainingJob } from '../services/api/trainingDatasets';
 import { Breadcrumbs } from '../ui/Breadcrumbs';
 import { Icon } from '../ui/Icon';
@@ -29,6 +30,17 @@ function SaveState({ project }: { project: Project }) {
 export function ProjectStudio({ orgId, datasetId, step }: { orgId: string; datasetId: string; step: Step }) {
   const { canEdit } = useWorkspace();
   const project = useProject(orgId, datasetId, canEdit);
+  const [links, setLinks] = useState<PanelLink[]>();
+  const [linksError, setLinksError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    setLinks(undefined);
+    setLinksError('');
+    panelLinks(orgId, datasetId, controller.signal).then(setLinks).catch(e => {
+      if (!controller.signal.aborted) setLinksError(errorText(e, 'Cannot check linked panel zones. Reload to retry.'));
+    });
+    return () => controller.abort();
+  }, [orgId, datasetId]);
   const [models, setModels] = useState<TrainingJob[] | null>(null);
   const [modelsError, setModelsError] = useState('');
   const [modelsVersion, setModelsVersion] = useState(0);
@@ -79,14 +91,23 @@ export function ProjectStudio({ orgId, datasetId, step }: { orgId: string; datas
     {project.status === 'loading' && <main className="page"><Loading label="Opening project…" /></main>}
     {project.status === 'error' && <main className="page narrow"><ErrorBox message={project.loadError} onRetry={project.reload} /></main>}
     {project.status === 'ready' && <>
+      {linksError && <ErrorBox message={linksError} />}
+      {!!links?.length && <div className="panel-training-links">
+        <strong>Panel training</strong>
+        {links.map(item => <a key={item.panel + item.zone} href={'/panels/' + item.panel + '?setup=1&zone=' + item.zone}>
+          ← {item.name} · {item.zone_name}
+        </a>)}
+        <small>Return to the zone after testing to select a model.</small>
+      </div>}
       {step === 'upload' && <UploadStep project={project} orgId={orgId} datasetId={datasetId} />}
       {step === 'detect' && <DetectStep project={project} orgId={orgId} datasetId={datasetId} />}
       {step === 'label' && <LabelStep project={project} orgId={orgId} datasetId={datasetId} models={models ?? []} />}
-      {step === 'train' && <TrainStep project={project} orgId={orgId} datasetId={datasetId}
+      {step === 'train' && !links && !linksError && <Loading label="Checking panel links…" />}
+      {step === 'train' && links && <TrainStep panelTraining={links.length > 0} project={project} orgId={orgId} datasetId={datasetId}
         onModelsChanged={() => setModelsVersion(value => value + 1)} />}
       {modelsError && (step === 'test' || step === 'use') && <main className="page narrow">
         <ErrorBox message={modelsError} onRetry={() => setModelsVersion(value => value + 1)} /></main>}
-      {step === 'test' && !modelsError && <TestStep project={project} orgId={orgId} datasetId={datasetId} models={models} />}
+      {step === 'test' && !modelsError && <TestStep panelTraining={!!links?.length} project={project} orgId={orgId} datasetId={datasetId} models={models} />}
       {step === 'use' && !modelsError && <UseStep project={project} orgId={orgId} datasetId={datasetId} models={models} />}
     </>}
   </>;

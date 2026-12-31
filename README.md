@@ -21,7 +21,7 @@ docker compose logs --tail=50 frontend
 ```
 
 Open the dashboard HTTPS URL and sign in. Create a project, upload a photo, and
-open Inspection programs and Results and review to check the hosted routes.
+open Inspection programs and View reports to check the hosted routes.
 Browser API calls use the dashboard's origin. Caddy sends allowed requests over
 HTTPS to the AI server, preserving the same-origin session across the two deployments.
 
@@ -29,10 +29,47 @@ This deployment targets a static frontend with a server-side reverse proxy. A
 static-only host must support an equivalent server-side rewrite that can keep the
 gateway key private. Use the backend's exact proxy policy for allowed routes.
 
+## Home, setup and roles
+
+Home shows one main action. Owners and admins see **Continue setup** while a
+setup is unfinished, then **Start inspection** once an inspection is ready, or
+**Create inspection** in an empty workspace. The other actions stay below it.
+Retraining a project that already has a published program does not count as an
+unfinished setup. Search, filters and sorting are on **Projects**.
+
+| Role | Sees |
+|---|---|
+| Owner, admin | Setup, training, activation, inspections and reports |
+| Operator | Active panels, published programs and reports |
+| Viewer | Read-only pages and reports |
+
+**Create inspection → A large panel or cabinet** opens four guided steps:
+
+1. **Photo.** Add a photo of a good panel, its name and its model number.
+2. **Areas.** Keep the suggested 3 × 3 grid, pick another size, or adjust it.
+3. **Parts.** Mark the parts in each area. **Save & next area** moves on by
+   itself, and **Nothing to check here** leaves an area out.
+4. **Test & turn on.** Scan a good panel. After a PASS, turn it on for operators.
+
+Areas are compared with the photo by default. Trained AI is optional and sits
+under **Improve accuracy with trained AI** in the last step. **Finish later**
+saves the work and **Continue setup** on Home returns to it. **Advanced editor**
+shows every panel setting on one page.
+
+A panel can be activated after an inspection of its current version passes.
+Operators can only start inspections on active panels. Saving a change to an
+active panel returns it to draft until it is tested and activated again. Panels
+created before activation existed start as drafts, so activate them before
+operators need them.
+
+The API enforces the panel rules. For other pages, such as training projects,
+the operator view hides setup screens but operators keep their existing API access.
+
 ## Registering a large panel
 
-Open **Projects → New project → Inspect a large panel**. Enter the panel name,
-model number and design revision. Use **Upload overview** or **Camera** to add a
+This section describes the **Advanced editor**. For the guided steps, see above.
+Enter the panel name,
+model number and design revision. Use **Replace overview** or **Camera** to add a
 front-facing image of the entire assembly. A template can be saved before all
 zones have close-ups.
 
@@ -57,8 +94,8 @@ when present, otherwise it crops the overview. Adding or replacing a reference
 changes the coordinate frame and requires clearing its component boxes.
 Capture close-ups first for fine details.
 
-1. Choose **Draw box** and drag around a part. Alternatively use **Suggest
-   parts** and review the dashed boxes. Each search shows at most 12 proposals.
+1. Choose **Draw box** and drag around a part. Alternatively use **Find parts
+   with AI** and review the dashed boxes. Each search shows at most 12 proposals.
    Enable small and nested parts for finer details. Review every proposal,
    including its size and position. Suggestions can miss parts and mark
    unrelated visual features.
@@ -69,6 +106,27 @@ Capture close-ups first for fine details.
 3. Confirm or reject AI suggestions. **Discard remaining suggestions** leaves
    manual and confirmed boxes intact. Use **Apply to zone**, then **Save panel**.
    The panel totals describe expectations, not inspection results.
+
+### Train and link a zone detector
+
+1. Mark each required component with its own box and use the class name
+   consistently. Save the panel. Choose **Create zone training project** in
+   **Zone detection**, or select an existing training project and save.
+2. A new project receives a copy of the close-up or overview crop and the
+   required boxes. Later edits stay separate. Use **Add photos** to collect
+   more views of the same zone. Reserve real photos from separate assemblies
+   for testing. Review imported boxes and label every training photo.
+3. Select **Train**. Linked projects require at least four distinct training
+   photos and each class in at least two. This is a software minimum. Check
+   performance on independent examples, including known defects, under
+   actual capture conditions. Linked projects disable horizontal flipping
+   and mosaic augmentation.
+4. Use **Test** and return through the panel and zone link. Choose the
+   completed version under **Inspection model**, adjust the confidence
+   threshold and save the panel. The model must cover every required name.
+   A project can serve multiple zones. Each zone keeps its own selection.
+   A linked project without a selected model still uses reference checks.
+   Keep the linked project available while inspections are in progress.
 
 ### Inspect a panel
 
@@ -86,7 +144,12 @@ PASS requires every zone and every required check to pass. A suspected
 missing, misplaced or obscured part produces FAIL. Unscanned zones, empty
 checklists and uncertain evidence prevent PASS. Mark each component separately
 because a group count requires manual review. Only marked locations are checked.
-The demo compares visible appearance and cannot confirm electrical connectivity.
+For zones with a model, the detector runs on the aligned image. A required
+box must have exactly one matching class detection with at least 50% intersection
+over union. Unmatched or ambiguous detections for required classes trigger
+review. Other classes appear in the detection list for information. Reference
+failures remain failures. Use **Show required locations** to compare expected
+positions with detected boxes. Visual checks cannot confirm electrical connectivity.
 
 ## Using Vision Studio
 

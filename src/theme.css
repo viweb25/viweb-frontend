@@ -948,7 +948,7 @@ kbd.on-dark { background: rgb(255 255 255 / 60%); border-color: rgb(17 17 17 / 2
 .gs-flow li.now .gs-tile { background: var(--primary-400); border-color: var(--primary-500); box-shadow: 0 0 0 6px var(--primary-100); animation: glow 1.8s ease-in-out infinite; color: var(--on-accent); }
 .gs-cta { display: flex; flex-direction: column; align-items: center; gap: .5rem; }
 .gs-cta .btn.large { min-width: 260px; }
-.gs-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.gs-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); align-content: start; gap: .75rem; }
 .gs-tool { display: flex; align-items: center; gap: .75rem; padding: 1rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color .15s, background .15s; }
 .gs-tool:hover { border-color: var(--primary-400); background: var(--primary-50); }
 .gs-tool > span:nth-child(2) { flex: 1; min-width: 0; }
@@ -960,12 +960,10 @@ kbd.on-dark { background: rgb(255 255 255 / 60%); border-color: rgb(17 17 17 / 2
 @media (max-width: 1000px) {
   .gs-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 1.5rem; }
   .gs-flow li:nth-child(4)::before { display: none; }
-  .gs-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
   .gs-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gs-flow li::before { display: none; }
-  .gs-tools { grid-template-columns: 1fr; }
   .gs-cta .btn.large { min-width: 0; width: 100%; }
 }
 

@@ -127,6 +127,7 @@ export type TrainingJob = {
   reference_views: ReferenceView[];
   evaluation?: Record<string, number> | null;
   dataset_report?: DatasetReport | null;
+  one_shot?: boolean;
   model_classes?: string[] | null;
   defect_classes?: string[] | null;
   version_name?: string;

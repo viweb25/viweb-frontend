@@ -8,6 +8,8 @@ const WorkspaceContext = createContext<{
   org: Organisation | null;
   organisations: Organisation[];
   canEdit: boolean;
+  engineer: boolean;
+  operator: boolean;
   select: (orgId: string) => void;
 } | null>(null);
 
@@ -34,6 +36,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   return <WorkspaceContext.Provider value={{
     org,
     organisations: user.organisations,
+    engineer: org?.role === 'owner' || org?.role === 'admin',
+    operator: org?.role === 'operator',
     canEdit: !!org && org.role !== 'viewer',
     select: setOrgId,
   }}>{children}</WorkspaceContext.Provider>;

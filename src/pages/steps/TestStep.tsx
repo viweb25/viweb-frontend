@@ -46,7 +46,8 @@ function ImproveCard({ orgId, datasetId }: { orgId: string; datasetId: string })
   </section>;
 }
 
-export function TestStep({ project, orgId, datasetId, models }: {
+export function TestStep({ project, orgId, datasetId, models, panelTraining }: {
+  panelTraining: boolean;
   project: Project;
   orgId: string;
   datasetId: string;
@@ -64,7 +65,7 @@ export function TestStep({ project, orgId, datasetId, models }: {
         <h1 style={{ marginTop: '.3rem' }}>Test your model</h1>
         <p>Try photos the model has never seen. Check that it finds the right objects before you use it.</p>
       </div>
-      {model && <a className="btn" href={`${projectHref(orgId, datasetId, 'use')}?model=${encodeURIComponent(model.id)}`}>Next: Use model <Icon name="arrow" /></a>}
+      {model && !panelTraining && <a className="btn" href={`${projectHref(orgId, datasetId, 'use')}?model=${encodeURIComponent(model.id)}`}>Next: Use model <Icon name="arrow" /></a>}
     </header>
     {!model ? <NoModelYet orgId={orgId} datasetId={datasetId} /> : <div className="test-layout">
       <aside className="stack" style={{ gap: '1rem' }}>

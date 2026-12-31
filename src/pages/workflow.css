@@ -1,0 +1,19 @@
+.workflow-home { max-width: 960px; margin-inline: auto; }
+.workflow-home h1, .workflow-primary h2, .setup-guide h1 { margin: .35rem 0; overflow-wrap: anywhere; }
+.workflow-primary p, .setup-guide p { color: var(--muted); }
+.workflow-primary { display: flex; align-items: center; gap: 2rem; padding: 2rem; border-color: var(--accent); }
+.workflow-primary .inspection-art { flex: 0 1 15rem; min-width: 0; height: 10rem; }
+.workflow-primary > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.workflow-primary h2 { font-size: 1.6rem; }
+.workflow-primary progress { display: block; width: 100%; height: .45rem; margin-top: .9rem; accent-color: var(--accent); }
+.workflow-primary .btn { margin: 1.1rem 1rem 0 0; }
+.workflow-secondary { display: flex; flex-wrap: wrap; gap: .75rem; }
+.workflow-secondary small { color: var(--muted); font-weight: 400; }
+.workflow-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; font-size: .92rem; }
+@media(max-width:650px){
+ .workflow-primary { flex-direction: column; align-items: stretch; gap: .5rem; padding: 1.1rem; }
+ .workflow-primary .inspection-art { flex: none; height: 6rem; }
+ .workflow-primary h2 { font-size: 1.3rem; }
+ .workflow-primary .btn { width: 100%; margin-right: 0; }
+ .workflow-secondary { display: grid; }
+}

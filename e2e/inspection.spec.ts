@@ -134,7 +134,7 @@ test('an owner can inspect a board and review it while other workspaces are isol
   });
   await expect(page.getByRole('heading', { name: 'Set this board aside for review.' })).toBeVisible();
 
-  await navigation.getByRole('link', { name: /Results and review/ }).click();
+  await navigation.getByRole('link', { name: /View reports/ }).click();
   const waiting = page.getByRole('link', { name: /Shipping label inspection.*Waiting for review/ });
   await expect(waiting).toBeVisible();
   await waiting.click();
@@ -182,7 +182,7 @@ test('a new project can use simple label names and adjust training settings', as
   await expect(page.getByRole('heading', { name: 'Welcome to Vision Studio' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Modules' }).getByRole('link', { name: 'Projects', exact: true }).click();
   await page.getByRole('button', { name: 'New project' }).click();
-  await page.getByRole('button', { name: /Train with multiple photos/ }).click();
+  await page.getByRole('button', { name: /A single product or part/ }).click();
   await page.getByRole('dialog').getByLabel('Project name').fill('Setup test');
   await page.getByRole('button', { name: 'Continue to set up' }).click();
   await expect(page.getByRole('heading', { name: 'Define your inspection' })).toBeVisible();

@@ -3,6 +3,32 @@ import type { PartSuggestion } from '../../services/api/defectCheck';
 import { uuid } from '../teach/uuid';
 
 export type DraftPart = Component & { suggestion?: boolean };
+export type RepeatDirection = 'horizontal' | 'vertical';
+
+/** Start to the right or below. Reverse the whole row when only the other side fits. */
+export function planRepeat(part: Component, direction: RepeatDirection, count: number, spacingPercent: number, available: number) {
+  const horizontal = direction === 'horizontal';
+  const position = horizontal ? part.x : part.y;
+  const size = horizontal ? part.w : part.h;
+  const stride = size + spacingPercent / 100;
+  const validSpacing = Number.isFinite(spacingPercent) && spacingPercent >= 0 && spacingPercent <= 100;
+  const fit = (room: number) => validSpacing && size > 0 ? Math.floor((room + 1e-9) / stride) : 0;
+  const after = fit(1 - position - size);
+  const capacity = Math.max(0, Math.min(available, Math.max(after, fit(position))));
+  const canCopy = Number.isInteger(count) && count >= 1 && count <= capacity;
+  const forward = after >= count;
+  const side = horizontal ? (forward ? 'right' : 'left') : (forward ? 'below' : 'above');
+
+  function createCopies(): Component[] {
+    if (!canCopy) return [];
+    return Array.from({ length: count }, (_, i) => {
+      const offset = (forward ? 1 : -1) * (i + 1) * stride;
+      const next = Math.max(0, Math.min(1 - size, position + offset));
+      return { ...part, id: uuid(), ...(horizontal ? { x: next } : { y: next }) };
+    });
+  }
+  return { capacity, canCopy, validSpacing, side, createCopies };
+}
 
 export function totals(parts: Component[]) {
   const counts = new Map<string, { name: string; quantity: number }>();

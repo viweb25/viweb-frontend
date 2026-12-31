@@ -210,7 +210,7 @@ export function ProgramEditor({ programId }: { programId: string }) {
   }
 
   async function remove() {
-    if (!program || !window.confirm(`Archive “${program.name}”? Its logged results will stay in Results and review.`)) return;
+    if (!program || !window.confirm(`Archive “${program.name}”? Its logged results will stay in View reports.`)) return;
     try {
       await deleteProgram(orgId, program.id);
       navigate('/programs');

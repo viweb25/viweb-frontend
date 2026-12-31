@@ -2,7 +2,7 @@
  * Shared page titles, sidebar labels, step names, statuses, and icons.
  *
  * Naming rules used in this file:
- *  - Use the words an operator or engineer says out loud ("Run inspection", not "Executor").
+ *  - Use the words an operator or engineer says out loud ("Start inspection", not "Executor").
  *  - Sidebar labels are 1-3 words; page titles may be a little longer.
  *  - Descriptions are one sentence that says what you can do on the page.
  *
@@ -69,11 +69,11 @@ export const PAGES: Record<ShellPage, PageInfo> = {
     description: 'Connect a factory camera and send snapshots to a published inspection.',
   },
   operator: {
-    title: 'Run inspection', nav: 'Run inspection', icon: 'inspectLens', href: '/operator',
-    description: 'Check parts on the line with a published program, from a photo or the camera.',
+    title: 'Start inspection', nav: 'Start inspection', icon: 'inspectLens', href: '/operator',
+    description: 'Choose what you are checking, then use the camera or a photo.',
   },
   results: {
-    title: 'Results and review', nav: 'Results and review', icon: 'report', href: '/results',
+    title: 'Inspection reports', nav: 'View reports', icon: 'report', href: '/results',
     description: 'Every inspected part with its photo. Check the unsure ones and send mistakes back to retrain.',
   },
   guide: {
@@ -92,7 +92,7 @@ export const NAV_GROUPS: { id: string; label: string; items: ShellPage[] }[] = [
   { id: 'support', label: 'Support', items: ['team', 'guide'] },
 ];
 
-/** Which group a page belongs to, for breadcrumbs ("Inspection › Results and review"). */
+/** Which group a page belongs to, for breadcrumbs ("Inspection › View reports"). */
 export function pageGroup(page: ShellPage) {
   return NAV_GROUPS.find(group => group.items.includes(page))?.label;
 }
@@ -150,7 +150,7 @@ export type StatusKey = keyof typeof STATUS;
 export const ROLES: Record<string, { label: string; icon: IconName; description: string }> = {
   owner: { label: 'Owner', icon: 'key', description: 'Full control of the workspace' },
   admin: { label: 'Admin', icon: 'shield', description: 'Manages projects, programs and people' },
-  operator: { label: 'Operator', icon: 'camera', description: 'Labels photos, trains models and runs inspections' },
+  operator: { label: 'Operator', icon: 'camera', description: 'Runs active inspections and reviews reports' },
   viewer: { label: 'Viewer', icon: 'eye', description: 'Views projects and results' },
 };
 

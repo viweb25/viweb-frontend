@@ -30,9 +30,10 @@ const FLOW: { key: string; art: ReactNode; title: string; hint: string; step?: S
 
 const TOOLS: { icon: IconName; title: string; hint: string; href: string }[] = [
   { icon: 'grid', title: 'Projects', hint: 'Teach models', href: '/projects' },
+  { icon: 'zone', title: 'Panels', hint: 'Set up a large panel in four steps', href: '/panels' },
   { icon: 'layers', title: 'Inspection programs', hint: 'Zones and rules', href: '/programs' },
-  { icon: 'camera', title: 'Run inspection', hint: 'Check a board', href: '/operator' },
-  { icon: 'flag', title: 'Results', hint: 'Review checks', href: '/results' },
+  { icon: 'camera', title: 'Start inspection', hint: 'Check a product or panel', href: '/operator' },
+  { icon: 'flag', title: 'View reports', hint: 'Review checks', href: '/results' },
   { icon: 'inspect', title: 'Quick check', hint: 'Test a trained model', href: '/inspect' },
 ];
 

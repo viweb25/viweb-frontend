@@ -36,7 +36,7 @@ function calendarDate(date: Date) {
 export function ResultsPage({ runId }: { runId?: string }) {
   const { org } = useWorkspace();
   const orgId = org!.org_id;
-  const [view, setView] = useState<View>('review');
+  const [view, setView] = useState<View>(() => new URLSearchParams(location.search).has('all') ? 'all' : 'review');
   const [programId, setProgramId] = useState('');
   const [programs, setPrograms] = useState<ResultProgram[]>([]);
   const [programError, setProgramError] = useState('');
@@ -108,7 +108,8 @@ export function ResultsPage({ runId }: { runId?: string }) {
   }
 
   return <main className="page workspace-page">
-    <PageHeader page="results" />
+    <PageHeader page="results" description="Find a product inspection below or open a panel report by serial number."
+      actions={<a className="btn ghost" href="/panels?reports=1"><Icon name="grid" /> Panel reports</a>} />
 
     <section className="card review-filters" aria-label="Result filters">
       <div className="row">
@@ -188,7 +189,7 @@ function summarize(run: InspectionRun) {
 }
 
 function RunDetail({ orgId, run, onChanged }: { orgId: string; run: InspectionRun; onChanged: () => void }) {
-  const { canEdit } = useWorkspace();
+  const { canEdit, engineer } = useWorkspace();
   const toast = useToast();
   const snapshot = run.program_snapshot;
   const [note, setNote] = useState(run.review_note);
@@ -234,7 +235,7 @@ function RunDetail({ orgId, run, onChanged }: { orgId: string; run: InspectionRu
       <p className="small"><b>Status:</b> {REVIEW_LABEL[run.review_status]}{run.reviewed_at && ` · ${timeAgo(run.reviewed_at)}`}</p>
     </div>
 
-    <div className="review-box">
+    {engineer && <div className="review-box">
       <h3><Icon name="refresh" /> Teach the model with this photo</h3>
       {run.dataset_archived ? <p className="small muted">This project is archived.</p> : run.sent_to_dataset_at ? <p className="small"><Icon name="check" /> Added to the project {timeAgo(run.sent_to_dataset_at)}.
         {run.dataset_id && <> <a href={projectHref(orgId, run.dataset_id, 'label')}>Label it now</a>, then train again.</>}</p>
@@ -243,7 +244,7 @@ function RunDetail({ orgId, run, onChanged }: { orgId: string; run: InspectionRu
           {canEdit && <button type="button" className="btn" disabled={busy}
             onClick={() => void act(() => sendRunToDataset(orgId, run.id), 'Photo added to the project')}><Icon name="upload" /> Send to project for labeling</button>}
         </>}
-    </div>
+    </div>}
     {error && <ErrorBox message={error} />}
   </section>;
 }

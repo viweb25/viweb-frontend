@@ -6,7 +6,7 @@ import { rectangle } from './rectangles';
 import { uuid } from '../teach/uuid';
 import '../roi/roi.css';
 
-function grid(rows: number, cols: number): Zone[] {
+export function grid(rows: number, cols: number): Zone[] {
   return Array.from({ length: rows * cols }, (_, i) => {
     const row = Math.floor(i / cols), col = i % cols;
     return { id: uuid(), name: String.fromCharCode(65 + row) + (col + 1), photo: null,
@@ -20,8 +20,8 @@ export function ZoneMap({ src, zones, setZones, selected, select, editable }: {
 }) {
   const [size, setSize] = useState<{ width: number; height: number }>();
   const [failed, setFailed] = useState(false);
-  const [rows, setRows] = useState('3');
-  const [cols, setCols] = useState('3');
+  const [rows, setRows] = useState('1');
+  const [cols, setCols] = useState('1');
   const [draw, setDraw] = useState(false);
   const [pan, setPan] = useState(false);
   const [drag, setDrag] = useState<Zone[]>();
@@ -59,7 +59,7 @@ export function ZoneMap({ src, zones, setZones, selected, select, editable }: {
       <label className="field">Rows<input type="number" min="1" max="20" value={rows} onChange={e => setRows(e.target.value)} /></label>
       <label className="field">Columns<input type="number" min="1" max="20" value={cols} onChange={e => setCols(e.target.value)} /></label>
       <button className="btn ghost" type="button" disabled={!valid} onClick={generate}><Icon name="grid" /> Generate grid</button>
-      <span className="small muted">{valid ? `${count} zones` : 'Use 1–20 rows and columns, up to 100 zones.'}</span>
+      <span className="small muted">{valid ? (count === 1 ? '1 area' : `${count} areas`) : 'Use 1–20 rows and columns, up to 100 areas.'}</span>
     </div>}
     <div className="panel-tools">
       {editable && <>
@@ -92,12 +92,12 @@ export function ZoneMap({ src, zones, setZones, selected, select, editable }: {
         if (drag && (!drawing.current || drag.at(-1)!.w > .01 && drag.at(-1)!.h > .01)) {
           const changed = drag.find(z => {
             const old = zones.find(item => item.id === z.id);
-            return old && !z.photo && z.components?.length &&
+            return old && !z.photo && (z.components?.length || z.training) &&
               (['x', 'y', 'w', 'h'] as const).some(key => Math.abs(z[key] - old[key]) > 1e-7);
           });
           if (!changed) setZones(drag);
-          else if (window.confirm('Moving or resizing this zone changes its reference crop. Clear its component boxes and continue?')) {
-            setZones(drag.map(z => z === changed ? { ...z, components: [] } : z));
+          else if (window.confirm('Moving or resizing this zone changes its reference crop. Clear its training link and component boxes and continue?')) {
+            setZones(drag.map(z => z === changed ? { ...z, components: [], training: null, reference_only: false } : z));
           }
           setDraw(false);
         } else if (drawing.current) select(null);

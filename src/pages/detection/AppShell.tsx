@@ -162,8 +162,13 @@ export function AppShell({ page, orgId, children }: {
   const [collapsed, setCollapsed] = useStoredFlag(COLLAPSED_KEY);
   const [drawer, setDrawer] = useState(false);
   const navRef = useRef<HTMLElement>(null);
-  const { canEdit } = useWorkspace();
-  const groups = navGroups(modules, canEdit);
+  const { canEdit, operator } = useWorkspace();
+  const groups = operator ? [{ id: 'station', label: 'Operator station',
+    items: [pageItem('home'), { ...pageItem('operator'), pages: ['operator', 'panels'] },
+      { ...pageItem('results'), href: '/results?all=1' }] }] : navGroups(modules, canEdit);
+
+  // Panel reports share the panel pages, but belong under reports in the menu.
+  const section = page === 'panels' && new URLSearchParams(window.location.search).has('reports') ? 'results' : page;
 
   // Close the drawer when the page changes.
   useEffect(() => { setDrawer(false); }, [page]);
@@ -197,7 +202,7 @@ export function AppShell({ page, orgId, children }: {
             <p className="side-heading" id={`side-${group.id}`}>{group.label}</p>
             <ul>
               {group.items.map(item => {
-                const current = item.pages.includes(page);
+                const current = item.pages.includes(section);
                 const badge = item.key === 'results' && pending > 0 ? pending : 0;
                 return <li key={item.key}>
                   <a href={item.href} className="side-link" aria-current={current ? 'page' : undefined} data-tip={item.name} title={item.description}>

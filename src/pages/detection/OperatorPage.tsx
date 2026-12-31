@@ -2,6 +2,7 @@ import { navigate } from '../../ui/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { listPanels, type PanelSummary } from '../../services/api/panels';
 import { ApiRequestError } from '../../services/api/client';
 import { inspectBoard, listPrograms, type InspectionRun, type ProgramSummary } from '../../services/api/inspectionPrograms';
 import { Icon } from '../../ui/Icon';
@@ -22,7 +23,8 @@ const NEXT_ACTION = {
 };
 
 export function OperatorPage({ programId }: { programId?: string }) {
-  const { org, canEdit } = useWorkspace();
+  const { org, canEdit, engineer } = useWorkspace();
+  const [panels, setPanels] = useState<PanelSummary[]>([]);
   const [programs, setPrograms] = useState<ProgramSummary[] | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -32,7 +34,9 @@ export function OperatorPage({ programId }: { programId?: string }) {
     const controller = new AbortController();
     setError('');
     setPrograms(null);
-    listPrograms(org!.org_id, controller.signal).then(items => {
+    Promise.all([listPrograms(org!.org_id, controller.signal), listPanels(org!.org_id, controller.signal)])
+      .then(([items, templates]) => {
+      if (!controller.signal.aborted) setPanels(templates.filter(t => t.active));
       if (!controller.signal.aborted) setPrograms(items.filter(item => item.published_revision));
     }).catch(cause => {
       if (!controller.signal.aborted) setError(errorText(cause, 'Could not load live programs.'));
@@ -40,20 +44,28 @@ export function OperatorPage({ programId }: { programId?: string }) {
     return () => controller.abort();
   }, [org, canEdit, attempt]);
 
-  const program = programs?.find(item => item.id === programId) ?? (!programId && programs?.length === 1 ? programs[0] : undefined);
+  const program = programs?.find(item => item.id === programId) ?? (!programId && !panels.length && programs?.length === 1 ? programs[0] : undefined);
   const reload = () => setAttempt(current => current + 1);
 
   return <main className="page wide">
     <PageHeader page="operator"
-      actions={<><a className="btn ghost" href="/panels">Panel inspections</a><a className="btn ghost" href="/cameras"><Icon name="camera" /> Edge cameras</a><a className="btn ghost" href={PAGES.results.href}><Icon name={PAGES.results.icon} /> {PAGES.results.nav}</a></>} />
+      actions={<>{engineer && <a className="btn ghost" href="/cameras"><Icon name="camera" /> Edge cameras</a>}<a className="btn ghost" href={PAGES.results.href}><Icon name={PAGES.results.icon} /> {PAGES.results.nav}</a></>} />
+    {canEdit && !programId && !!panels.length && <section className="stack">
+      <h2>Choose a panel</h2>
+      {panels.map(p => <a className="card panel-tools" key={p.id} href={'/panels/' + p.id + '/scans'}>
+        <Icon name="grid" /><strong className="spacer">{p.name} · {p.model} · {p.revision}</strong>
+        {p.zones} zones <Icon name="arrow" />
+      </a>)}
+    </section>}
     {!canEdit ? <div className="notice">Your workspace role has read-only access to inspections.</div>
       : error ? <ErrorBox message={error} onRetry={reload} />
       : !programs ? <Loading label="Loading live programs…" />
+      : !programs.length && panels.length ? (programId ? <a href="/operator">Choose an active panel</a> : null)
       : !programs.length ? <div className="empty">
         <span className="bubble"><Icon name="layers" /></span>
-        <h2>No published programs</h2>
-        <p className="muted">A workspace owner or admin can publish an inspection program.</p>
-        <a className="btn ghost" href="/programs">Inspection programs</a>
+        <h2>No active inspections</h2>
+        <p className="muted">An engineer needs to activate a panel or publish an inspection program.</p>
+        {engineer && <a className="btn ghost" href="/projects">Open projects</a>}
       </div> : <>
         {programId && !program && <ErrorBox message="That program is no longer available. Choose a live program." />}
         <label className="field operator-program">Active program

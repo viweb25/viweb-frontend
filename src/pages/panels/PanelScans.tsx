@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { makeJpeg } from '../../inspectionImage';
 import { get, request } from '../../services/api/client';
+import type { Detection } from '../../services/api/inspection';
 import { openPanel, panelUrl, type Panel, type Rectangle, type Zone } from '../../services/api/panels';
 import { ErrorBox, Loading, errorText } from '../../ui/common';
 import { navigate } from '../../ui/navigation';
@@ -10,6 +11,7 @@ import { CameraCapture } from '../ModelTester';
 type Decision = 'PASS' | 'FAIL' | 'REVIEW';
 type Result = {
   status: Decision; image: string; captured: string;
+  detections?: Detection[];
   checks: { id: string; status: Decision; reason: string }[];
 };
 type Summary = {
@@ -18,12 +20,16 @@ type Summary = {
 type Run = Summary & { template: Panel; results: Record<string, Result> };
 type Frame = { message: string } | { zone: string; result: Result };
 const date = (value: string) => new Date(value).toLocaleString();
-const position = (r: Rectangle) => ({
+const position = (r: Pick<Rectangle, 'x' | 'y' | 'w' | 'h'>) => ({
   left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%',
 });
 
 export function PanelScans({ org, id, scan }: { org: string; id: string; scan: string }) {
-  const { canEdit } = useWorkspace();
+  const { canEdit, operator, engineer } = useWorkspace();
+  const query = new URLSearchParams(location.search);
+  const reports = query.has('reports');
+  const testing = engineer && query.has('test');
+  const [search, setSearch] = useState('');
   const panel = panelUrl(org, id);
   const list = '/panels/' + id + '/scans';
   const api = panel + '/scans';
@@ -31,7 +37,7 @@ export function PanelScans({ org, id, scan }: { org: string; id: string; scan: s
   const [history, setHistory] = useState<(Summary & { revision: string })[]>([]);
   const [template, setTemplate] = useState<Panel>();
   const [run, setRun] = useState<Run>();
-  const [serial, setSerial] = useState('');
+  const [serial, setSerial] = useState(testing ? 'TEST' : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -85,7 +91,8 @@ export function PanelScans({ org, id, scan }: { org: string; id: string; scan: s
   }
 
   const design = run?.template ?? template;
-  const back = <a className="scan-nav" href={run ? list : '/panels'}>← {run ? 'All inspections' : 'Panel templates'}</a>;
+  const back = <a className="scan-nav" href={run ? list + (reports ? '?reports=1' : '') : reports ? '/panels?reports=1' : operator ? '/operator' : '/panels'}>
+    ← {run ? 'All inspections' : reports ? 'Panel reports' : operator ? 'Choose inspection' : 'Panel templates'}</a>;
   const alert = error && <ErrorBox message={error} />;
   if (!design) return <main className="page">{back}{alert || <Loading label="Loading inspections…" />}</main>;
   const title = <div><h1>{design.name}</h1>
@@ -93,7 +100,8 @@ export function PanelScans({ org, id, scan }: { org: string; id: string; scan: s
   const zones = design.zones;
   if (!run) return <main className="page workspace-page panel-editor scan-page">
     {back}{title}{alert}
-    {canEdit && <form className="card stack" onSubmit={e => {
+    {operator && !design.active && !reports && <p>This panel is awaiting activation. Ask your engineer for help.</p>}
+    {canEdit && !reports && (!operator || design.active) && <form className="card stack" onSubmit={e => {
       e.preventDefault();
       void perform(async () => {
         const next = await request<{ id: string }>(api, {
@@ -102,18 +110,20 @@ export function PanelScans({ org, id, scan }: { org: string; id: string; scan: s
         navigate(list + '/' + next.id);
       });
     }}>
-      <h2>New inspection</h2>
+      <h2>{testing ? 'Test a known-good assembly' : 'New inspection'}</h2>
       <p>{zones.length} zones · {zones.filter(z => z.components?.some(p => p.required)).length} with required checks</p>
+      {!operator && <p>{zones.filter(z => z.training?.job).length} with trained detection · {zones.filter(z => !z.training?.job).length} reference only</p>}
       {zones.some(z => !z.components?.some(p => p.required)) && <p>Zones without required components need manual review.</p>}
       <div className="panel-tools">
         <label>Panel serial number <input className="input" required maxLength={100} value={serial} onChange={e => setSerial(e.target.value)} /></label>
         <button className="btn" disabled={busy || !serial.trim() || !zones.length}>Start inspection</button>
-        <a href={'/panels/' + id}>Edit template</a>
+        {engineer && <a href={'/panels/' + id + '?setup=1'}>Back to setup</a>}
       </div>
     </form>}
     <h2>Recent inspections</h2>
     {!history.length && <p>No inspections yet.</p>}
-    {history.map(row => <a className="card panel-tools" key={row.id} href={list + '/' + row.id}>
+    {!!history.length && <label className="field">Find serial number<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>}
+    {history.filter(row => row.serial.toLowerCase().includes(search.trim().toLowerCase())).map(row => <a className="card panel-tools" key={row.id} href={list + '/' + row.id + (reports ? '?reports=1' : '')}>
       <strong className="spacer">{row.serial} · {row.revision}</strong>
       {date(row.started_at)} <b data-result={row.decision}>{row.decision ?? 'In progress'}</b>
       {row.decision ? 'View report' : canEdit ? 'Resume' : 'View'}
@@ -124,7 +134,7 @@ export function PanelScans({ org, id, scan }: { org: string; id: string; scan: s
   const next = zones.find(z => !results[z.id]);
   const active = zones.find(z => z.id === selected) ?? next ?? zones[0];
   const photos = url + '/photos/';
-  const live = !decision && canEdit;
+  const live = !decision && canEdit && (!operator || !!design.active);
   const shooting = live && (next || retake);
   function finish() {
     if (next && !window.confirm('Some zones are unscanned. Finish without a PASS and lock this report?')) return;
@@ -136,9 +146,12 @@ export function PanelScans({ org, id, scan }: { org: string; id: string; scan: s
       <h2 className="spacer">{run.serial} · <span data-result={decision}>{decision ?? 'Inspection in progress'}</span></h2>
       {decision && <button className="btn scan-nav" onClick={() => window.print()}>Print / Save PDF</button>}
     </div>
+    {decision && engineer && !design.active && <a className="btn scan-nav" href={'/panels/' + id + '?setup=1'}>
+      {decision === 'PASS' ? 'Next: turn on for operators' : 'Return to setup'}</a>}
+    {decision && operator && <a className="btn scan-nav" href={list}>Inspect next panel</a>}
     {decision && <p className="small muted">Inspection ID · {run.id}</p>}
     <p>Started {date(run.started_at)} {run.finished_at && ' · Finished ' + date(run.finished_at)}</p>
-    <p className="small muted">Visual comparison of marked required parts only. Verify suspected defects manually. This does not certify wiring or electrical safety.</p>
+    <p className="small muted">Marked parts use reference checks plus the model selected for each zone. Verify suspected defects manually. This does not certify wiring or electrical safety.</p>
     {alert}
     <div className="scan-grid">
       {shooting && <section className="card stack">
@@ -189,7 +202,15 @@ export function PanelScans({ org, id, scan }: { org: string; id: string; scan: s
 function Evidence({ zone, result, photos, overview }: { zone: Zone; result?: Result; photos: string; overview: string }) {
   const parts = zone.components?.filter(c => c.required) ?? [];
   const checks = new Map(result?.checks.map(c => [c.id, c]));
+  const [showModel, setShowModel] = useState(true);
+  const boxes = result?.detections;
   return <>
+    {zone.training?.job ? <div className="panel-tools">
+      <small>Model {zone.training.job} · Minimum confidence {Math.round(zone.training.confidence * 100)}%</small>
+      {boxes && <button type="button" className="btn small ghost scan-nav" onClick={() => setShowModel(!showModel)}>
+        {showModel ? 'Show required locations' : 'Show detections'}
+      </button>}
+    </div> : <small>Reference only</small>}
     <div className="scan-grid">
       <div>Reference<div className="scan-image" key={zone.id}>
         <img alt={zone.name + ' reference'} src={photos + (zone.photo ?? overview)} style={zone.photo ? {} : {
@@ -202,9 +223,15 @@ function Evidence({ zone, result, photos, overview }: { zone: Zone; result?: Res
       </div></div>
       {result && <div>Captured {date(result.captured)}<div className="scan-image">
         <img alt={zone.name + ' evidence'} src={photos + result.image} />
-        {parts.map((p,i) => <span key={p.id} style={position(p)} data-result={checks.get(p.id)?.status}><b>{i+1}</b></span>)}
+        {boxes && showModel ? boxes.map((box, i) => <span key={i} className="model-box"
+          title={box.label} style={position({ x: box.x1, y: box.y1,
+            w: box.x2 - box.x1, h: box.y2 - box.y1 })}><b>{i+1}</b></span>) :
+          parts.map((p,i) => <span key={p.id} style={position(p)} data-result={checks.get(p.id)?.status}><b>{i+1}</b></span>)}
       </div></div>}
     </div>
+    {boxes && <div className="panel-tools"><strong>Detections · {boxes.length}</strong>
+      {boxes.map((box,i) => <span className="chip" key={i}>{i+1}. {box.label} · {Math.round(box.confidence*100)}%</span>)}
+    </div>}
     {!parts.length && <p>No required parts registered. Manual review needed.</p>}
     {parts.map((p,i) => <div key={p.id} className="panel-tools"><strong>{i+1}. {p.name} × {p.quantity}</strong>
       <b data-result={checks.get(p.id)?.status}>{checks.get(p.id)?.status ?? 'Unchecked'}</b>{checks.get(p.id)?.reason}</div>)}
